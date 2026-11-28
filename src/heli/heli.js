@@ -65,7 +65,7 @@ function heliAct(id) {
   if (!flying() || S.pending !== null) return;
   if (id === 'hosp') { if (indoors()) goOut(H.roof); else if (canGoIn()) goIn(); return; }
   if (id === 'use') { if (indoors()) H.use(); return; }
-  if (id === 'crew') startBoard();
+  if (id === 'crew') { if (h.board && h.board.ask) comeAboard(); else startBoard(); }
   if (id === 'inside') seat(S.on.inside);
   if (id === 'tail') say(S.on.tail ? (h.agl > 0.3 ? 'No tail blades! The big blades spin one way, so the body spins the other way' : 'Tail blades stopped. Take off and see what happens!') : 'Tail blades on. They push sideways to hold the body still', 3.6);
   if (id === 'fhome') { if ((h.landed && h.floor.place === 'home') || h.auto) say(h.auto ? 'Already on the way home' : 'We are home!', 1.8); else { h.auto = 'home'; say('The autopilot flies home to the landing pad', 2.6); } }
@@ -78,9 +78,20 @@ function startBoard() {
   if (h.board || R.phase) return;
   if (!h.landed) { say('Land first, then the crew can walk out', 2.4); return; }
   if (!h.floor.place || h.floor.place === 'lake') { say('Find a landing pad with an H for the crew', 2.6); return; }
-  h.board = { dir: h.crewIn ? -1 : 1, t: 0, wait: true }; C.throttle = 0; C.lever = 0;
+  // Jasper's change: "Whenever the helicopter has the same speed of people and Jasper presses board the crew he's not
+  // going to get into the helicopter unless he says he's going to get on it". Real crews do this too: they wait at the
+  // edge of the pad, where the pilot can see them, and never walk up until the pilot says it's safe. The blades can
+  // keep turning (crews call that a hot load), but the lift lever stays all the way down, so it can't rise.
+  if (!h.crewIn) { h.board = { dir: 1, t: 0, wait: true, ask: true, ok: 0 }; C.lever = 0; say(h.rpm > 0.06 ? 'The blades are turning, so the crew waits at the edge. Tap Come aboard when it\'s safe' : 'The crew waits at the edge of the pad. Tap Come aboard when you\'re ready', 3.6); return; }
+  h.board = { dir: -1, t: 0, wait: true }; C.throttle = 0; C.lever = 0;
   if (h.rpm > 0.06) say('Blades off first! The crew waits until they stop', 2.6);
-  else say(h.board.dir > 0 ? 'Crew, time to board!' : 'Everybody out, watch your step', 2);
+  else say('Everybody out, watch your step', 2);
+}
+// Captain Jasper says so
+function comeAboard() {
+  const b = h.board; if (!b || !b.ask) return;
+  b.ask = false; b.wait = false; b.ok = 1.6; C.lever = 0; C.sx = C.sy = C.pedal = 0; sfx.latch();
+  say(h.rpm > 0.06 ? 'Captain Jasper: "Come aboard!" Thumbs up from the crew chief. Heads low, the blade tips can dip' : 'Captain Jasper: "Come aboard!" Thumbs up from the crew chief, and in they come', 3.6);
 }
 const path = [new THREE.Vector3(4.6, 0, 6.2), new THREE.Vector3(2.3, 0, 3.2), new THREE.Vector3(1.15, 0, 1.5), new THREE.Vector3(0.78, 0.55, 1.42), new THREE.Vector3(0.3, 0.55, 1.4)];
 const leg = [0, 0.4, 0.72, 0.9, 1];
@@ -88,7 +99,9 @@ function runBoard(dt) {
   const b = h.board; crewSet.visible = !!b;
   if (!b) { h.doorK = Math.max(0, h.doorK - dt * 1.4); return; }
   crewSet.position.set(0, h.floor.y, 0); crewSet.rotation.y = h.yaw;
-  if (b.wait && h.rpm < 0.03) { b.wait = false; sfx.latch(); if (b.dir > 0) say('The crew walks up from the front, where the pilot can see them', 3.2); }
+  if (b.wait && !b.ask && h.rpm < 0.03) { b.wait = false; sfx.latch(); if (b.dir > 0) say('The crew walks up from the front, where the pilot can see them', 3.2); }
+  if (b.ask) C.lever = Math.min(C.lever, 0.45);                          // the crew is waiting, so it can't lift off
+  b.ok = Math.max(0, (b.ok || 0) - dt);
   if (!b.wait) { b.t += dt; h.doorK = Math.min(1, h.doorK + dt * 1.2); }
   const total = STEP * (crew.length - 1) + WALK + 0.6;
   crew.forEach((p, i) => {
@@ -101,6 +114,7 @@ function runBoard(dt) {
     p.rotation.set(0, Math.atan2(dx, dz), 0); p.rotation.order = 'YXZ'; p.rotation.x = 0.32 * low * (u < 0.9 ? 1 : 0.4);
     walkPose(p, b.t * 8 + i, moving ? 1 : 0);
     if (!moving && b.t < 0.5 + i * STEP && b.dir > 0) p.rotation.y = Math.PI * 1.15;
+    if (i === 1 && b.ok > 0) { p.userData.arms[1].rotation.x = -2.4; p.userData.arms[1].rotation.z = -0.25; } else p.userData.arms[1].rotation.z = 0;   // the crew chief's thumbs up
   });
   if (b.t > total) {
     h.board = null; h.crewIn = b.dir > 0; sfx.latch();
@@ -128,7 +142,7 @@ function autopilot(dt) {
   if (R.phase) { if (indoors() && !H.ride && !H.xr) goOut(H.roof); return; }       // out of the hospital first
   const d = Math.hypot(h.x, h.z), a = h;
   C.sx = C.sy = C.pedal = 0;
-  if (a.board) { a.board.wait = false; return; }
+  if (a.board) { if (a.board.ask) h.board = null; else a.board.wait = false; return; }     // nobody boards without the pilot's say-so
   if (a.landed && a.floor.place === 'home' && d > 0.02) {   // on the home pad, but not in the middle: it rolls over on little ground wheels, as real skids do
     C.throttle = C.lever = 0; if (a.rpm < 0.05) { const st = Math.min(d, 2.6 * dt); a.x -= a.x / d * st; a.z -= a.z / d * st; } return;
   }
@@ -208,6 +222,7 @@ function heliCaption() {
   if (R.phase === 'fadeout' || R.phase === 'grow') return 'Growing back to full size';
   if (indoors()) return H.caption();
   if (h.auto) return 'Autopilot: flying home to the landing pad';
+  if (h.board && h.board.ask) return h.rpm > 0.06 ? 'The crew waits at the edge until the pilot says it\'s safe. Tap Come aboard' : 'The crew waits for the pilot to say it\'s safe. Tap Come aboard';
   if (h.board) return h.board.wait ? 'Waiting for the blades to stop, so the crew is safe' : h.board.dir > 0 ? (h.board.t < 4 ? 'The crew bends low and walks up from the front' : 'Over the skid and in through the side door') : 'The crew climbs out';
   const rpm = h.rpm, L = pull();
   if (h.landed) {
@@ -341,13 +356,13 @@ function runHeli(dt, sdt, live) {
   if (blob.visible) { blob.material.opacity = dark; blob.position.set(0, h.floor.y + 0.09, 0.4); const b = 1.7 + h.agl * 0.05; blob.scale.set(b, 1, b * 1.35); }
 
   // what's on the screen
-  const show = playing && S.pending === null && !h.auto && !h.board && (!R.phase || (indoors() && !H.ride && !H.xr));
+  const show = playing && S.pending === null && !h.auto && (!h.board || !!h.board.ask) && (!R.phase || (indoors() && !H.ride && !H.xr));
   const pct = Math.round(h.rpm * 100);
   ui.draw(show, { blades: pct + '%', lift: C.lever > 0.53 ? 'Up' : C.lever < 0.47 ? 'Down' : 'Hover' });
   if (on()) document.body.classList.toggle('in-heli', show || !!R.phase);         // no scrubber while it's in the hospital
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
-    set('crew', b => { const t = h.crewIn ? 'Crew gets off' : 'Board the crew'; if (b.textContent !== t) b.textContent = t; b.hidden = !h.landed || !!h.board || !!h.auto || !!R.phase; });
+    set('crew', b => { const ask = !!(h.board && h.board.ask), t = ask ? 'Come aboard!' : h.crewIn ? 'Crew gets off' : 'Board the crew'; if (b.textContent !== t) b.textContent = t; b.hidden = !h.landed || (!!h.board && !ask) || !!h.auto || !!R.phase; });
     set('hosp', b => { const t = indoors() ? 'Go outside' : 'Fly in the hospital'; if (b.textContent !== t) b.textContent = t; b.hidden = indoors() ? !!H.ride || !!H.xr || !!h.auto : !canGoIn(); });
     set('use', b => { const t = indoors() && !h.auto ? H.label() : null; b.hidden = !t; if (t && b.textContent !== t) b.textContent = t; });
     set('inside', b => { b.hidden = !!h.board; });

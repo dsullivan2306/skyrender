@@ -21,7 +21,9 @@ export default async ({ page, step, shot, act, click }) => {
   must(await page.$eval('#heli', e => !e.hidden), 'the controls show', {});
 
   // the crew boards
-  await act('Board the crew'); await rest(); await step(55); must(!(await shown('Board the crew')), 'no boarding twice', {}); await shot('heli-board-1');
+  await act('Board the crew'); await rest(); await step(80); v = await H(); must(v.board.ask && v.board.t === 0 && !v.crewIn, 'the crew waits for Jasper to say so', v); must(!(await shown('Board the crew')) && await shown('Come aboard!'), 'no boarding twice, and a way to say so', {});
+  c = await cap(); must(c.includes('Come aboard'), 'tells him how', c); await shot('heli-board-wait');
+  await act('Come aboard!'); await rest(); await step(55); await shot('heli-board-1');
   await step(70); await shot('heli-board-2');
   v = await until(q => q.crewIn && q.inside, 'the crew is aboard and Jasper sits inside'); await page.waitForTimeout(200); await step(20); await shot('heli-inside');
   c = await page.evaluate(() => window.__heli.greet(0)); must(c.includes('joined together'), 'the co-pilot talks', c);
@@ -61,6 +63,12 @@ export default async ({ page, step, shot, act, click }) => {
   // fly home, let the crew off
   await act('Fly home'); await rest(); v = await until(q => q.auto === null && q.landed && q.place === 'home', 'the autopilot flies home', 2000); await until(q => q.rpm === 0, 'blades stop');
   await act('Crew gets off'); await rest(); await step(100); await shot('heli-off'); v = await until(q => !q.board && !q.crewIn, 'the crew gets off');
+  // with the blades turning, the crew still waits until Jasper says so, and the lift stays down
+  await lever('throttle', 1); await until(q => q.rpm > 0.99, 'blades at full speed'); await act('Board the crew'); await rest(); await lever('lever', 1); await step(120); v = await H();
+  must(v.board && v.board.ask && v.landed && v.rpm > 0.95 && v.board.t === 0, 'waits at the edge with the blades turning, and it can\'t lift off', v); await shot('heli-hot-wait');
+  await act('Come aboard!'); await rest(); await step(4); await step(1); await shot('heli-hot-thumbs'); v = await H(); must(v.C.lever === 0 && v.rpm > 0.95, 'lift all the way down while they walk under the turning blades', v);
+  v = await until(q => q.crewIn, 'the crew is aboard with the blades still turning'); must(v.rpm > 0.95, 'never stopped the blades', v);
+  await step(30); await act('Sit inside'); await rest(); await step(40);
   // another mode has to wait until it has flown home and stopped its blades
   await lever('throttle', 1); await until(q => q.rpm > 0.99, 'spins up again'); await lever('lever', 0.7); await until(q => q.y > 6, 'up'); await put(-40, 10, -30);
   await click(2); await step(5); c = await cap(); must(c.includes('Flying home'), 'flies home first', c);
