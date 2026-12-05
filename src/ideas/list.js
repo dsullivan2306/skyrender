@@ -24,4 +24,6 @@ export const IDEAS = [
     when: '2026-11-25', what: 'Land at the hospital and tap Fly in the hospital. Skyrender shrinks and flies inside. Land on things to use them: X-ray, scale, rolling bed, mail tubes and more' },
   { words: 'Whenever the helicopter has the same speed of people and Jasper presses board the crew he\u2019s not going to get into the helicopter unless he says he\u2019s going to get on it',
     when: '2026-11-28', what: 'Tap Board the crew and they wait at the edge of the pad. Nobody comes until you tap Come aboard, even with the blades turning' },
+  { words: 'Jasper said he would like a new tank',
+    when: '2026-12-05', what: 'Tap Tank. Steer with two track levers, spin in place, drive through Mirror Lake, and hit the targets at the practice range' },
 ];

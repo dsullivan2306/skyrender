@@ -5,7 +5,9 @@
 // 'rover' is Skyfly's Mars and Moon shape. It has no mode button: Skyfly changes into it only on the ground on
 // Mars or the Moon. A joint's pose for a mode can name another mode ("rover: 'train'") to borrow that pose.
 // 'heli' is the helicopter (Jasper's idea). Its mode button is number 7.
-const MODES = ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'rover', 'heli'];
+// 'tank' is the tank (Jasper's idea too), mode button 8. It starts from Skyfly's rover shape: a joint with a rover pose
+// and no tank pose takes the rover pose in tank mode too, and the rover's move-last and move-first rules apply to it.
+const MODES = ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'rover', 'heli', 'tank'];
 
 // three.js names every part it makes with Math.random. Parts made inside quietly() use their own numbers instead,
 // so adding them doesn't change anything random that's built afterwards (and the exact-screenshot tests stay exact).
@@ -162,9 +164,10 @@ function buildRig(THREE, tex) {
     const base = { p: (spec.plane && spec.plane.p) || [0, 0, 0], r: (spec.plane && spec.plane.r) || [0, 0, 0], S: (spec.plane && spec.plane.S) || [1, 1, 1] };
     const full = q => mk(pivot, { p: (q && q.p) || base.p, r: (q && q.r) || base.r, S: (q && q.S) || base.S });
     g.userData = {
-      poses: MODES.map(m => full(typeof spec[m] === 'string' ? spec[spec[m]] : spec[m])),
+      poses: MODES.map(m => { const q = m === 'tank' && spec.tank === undefined && spec.rover !== undefined ? spec.rover : spec[m]; return full(typeof q === 'string' ? spec[q] : q); }),
       stow: spec.stow ? full(spec.stow) : full(base),
       open: spec.open ? full(spec.open) : null,
+      snork: spec.snork ? full(spec.snork) : null,          // the tank's snorkel pose, used only in deep water
       kind: spec.kind || 'body', ord: spec.ord ?? 5, pulse: spec.pulse || null,
       say: spec.say || {}, stowSay: spec.stowSay || null, lock: !!spec.lock, arc: spec.arc || 0,
       late: spec.late || null, first: spec.first || null, bodyArc: spec.bodyArc || null
@@ -404,6 +407,7 @@ function buildRig(THREE, tex) {
   const TZ = -0.9, TN = 10, TL = 1.06, TB = -0.25, TH = 2.6, TW = 1.05;
   truckBits.trailerDoors = []; truckBits.markers = [];
   const outer = (s, W) => s * (W / 2 + 0.004);
+  let snorkel = null;
   for (const s of [1, -1]) {
     const inV = [s * 0.2, -0.38, 0.95];       // where the folded stacks wait, inside the closed fuselage
 
@@ -477,11 +481,12 @@ function buildRig(THREE, tex) {
 
     // Chrome exhaust stacks: stored lying down inside the body, stand up and telescope tall
     const ex = J(root, [s * 0.3, 0.05, 0.55], { kind: 'acc', ord: 5.6, truck: { p: [s * 0.79, 0.4, -0.85], r: [-H, 0, 0] },
-      ...(s > 0 ? { rover: { p: [0, 0.95, 2.45], r: [-H, 0, 0] } } : {}),
+      ...(s > 0 ? { rover: { p: [0, 0.95, 2.45], r: [-H, 0, 0] }, tank: 'plane', snork: { p: [0.62, 1.0, 0.05], r: [-H, 0, 0] } } : {}),
       say: { truck: s > 0 ? 'Chrome smokestacks stand up beside the sleeper' : null, rover: s > 0 ? 'A chrome pole stands up and stretches into a camera mast' : null } });
     const pipe = (r, mat) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.9, 16).rotateX(H), mat);
     ex.add(pipe(0.075, M.steel), box(0.2, 0.03, 0.5, M.dark, 0, 0, -0.1));
-    const ex1 = J(ex, [0, 0, 0], { kind: 'acc', ord: 5.7, truck: { p: [0, 0, 0.88] }, ...(s > 0 ? { rover: { p: [0, 0, 0.88] } } : {}) }); ex1.add(pipe(0.066, M.steel));
+    const ex1 = J(ex, [0, 0, 0], { kind: 'acc', ord: 5.7, truck: { p: [0, 0, 0.88] }, ...(s > 0 ? { rover: { p: [0, 0, 0.88] }, tank: 'plane', snork: { p: [0, 0, 0.88] } } : {}) }); ex1.add(pipe(0.066, M.steel));
+    if (s > 0) snorkel = [ex, ex1];               // the tank raises this one as a snorkel in deep water (rig.tank.snorkel)
     const ex2 = J(ex1, [0, 0, 0], { kind: 'acc', ord: 5.8, truck: { p: [0, 0, 0.88] } }); ex2.add(pipe(0.058, M.steel));
     const lip = new THREE.Mesh(new THREE.CircleGeometry(0.05, 14), M.dark); lip.position.z = 0.451; ex2.add(lip);
     (truckBits.stacks = truckBits.stacks || []).push(ex2);
@@ -649,7 +654,7 @@ function buildRig(THREE, tex) {
 
     const fist = J(fa, [s * 0.19, 0.62, 0.6], { lock: true,
       kind: 'acc', ord: 7, robot: { p: [0, 0, 0.55], r: [0, 0, s * H] }, truck: { p: [0, -0.75, 0.45] }, rover: 'truck',
-      say: { robot: s > 0 ? 'Fists slide out and twist into place' : null, truck: s > 0 ? 'Robot fists slide out front as the bumper' : null, rover: s > 0 ? 'Front cameras slide out low, to spot rocks' : null }, stowSay: s > 0 ? 'Fists pull back in' : null
+      say: { robot: s > 0 ? 'Fists slide out and twist into place' : null, truck: s > 0 ? 'Robot fists slide out front as the bumper' : null, rover: s > 0 ? 'Front cameras slide out low, to spot rocks' : null, tank: s > 0 ? 'Fists slide out low in front, a bumper for pushing' : null }, stowSay: s > 0 ? 'Fists pull back in' : null
     });
     fist.add(box(0.34, 0.36, 0.42, M.gun));
     fist.add(box(0.36, 0.1, 0.08, M.dark, 0, 0.1, 0.2), box(0.36, 0.1, 0.08, M.dark, 0, -0.04, 0.2));
@@ -833,8 +838,8 @@ function buildRig(THREE, tex) {
 
   // ---------- head (the nose) ----------
   const head = J(root, [0, 0, 3.6], {
-    ord: 7, robot: { p: [0, -0.3, -1.3], r: [-H, 0, 0] }, train: { p: [0, 0, -0.95] }, truck: { p: [0, 0, -1.1] }, tractor: { p: [0, 0, -1.45] }, rover: { p: [0.3, 2.65, -0.15], r: [0, PI, 0], S: [0.75, 0.75, 0.75] }, heli: { p: [0, 0, -1.0], S: [1.17, 1.17, 0.78] }, late: { mode: 'rover', ord: 6 },
-    say: { rover: 'The nose rides up the mast and becomes the camera head', tractor: 'Nose slides back under the tractor hood', robot: 'Nose folds back, revealing the face', plane: 'Face folds away into the nose', train: 'Nose slides back into the boiler, leaving a smokebox door', truck: 'Nose slides back under the hood', rocket: 'Face folds away into the nose cone' }
+    ord: 7, robot: { p: [0, -0.3, -1.3], r: [-H, 0, 0] }, train: { p: [0, 0, -0.95] }, truck: { p: [0, 0, -1.1] }, tractor: { p: [0, 0, -1.45] }, rover: { p: [0.3, 2.65, -0.15], r: [0, PI, 0], S: [0.75, 0.75, 0.75] }, heli: { p: [0, 0, -1.0], S: [1.17, 1.17, 0.78] }, tank: 'truck', late: { mode: 'rover', ord: 6 },
+    say: { tank: 'The nose slides back into the body', rover: 'The nose rides up the mast and becomes the camera head', tractor: 'Nose slides back under the tractor hood', robot: 'Nose folds back, revealing the face', plane: 'Face folds away into the nose', train: 'Nose slides back into the boiler, leaving a smokebox door', truck: 'Nose slides back under the hood', rocket: 'Face folds away into the nose cone' }
   });
   const ngeo = new THREE.CylinderGeometry(0.1, 0.42, 1.1, 28); ngeo.rotateX(H); ngeo.translate(0, 0, 0.55);
   head.add(new THREE.Mesh(ngeo, M.white));
@@ -919,10 +924,78 @@ function buildRig(THREE, tex) {
     return Object.assign(hb, { hub, tilt, spin, swash, disc, boomEnd, tailHub: th, tailSpin: tspin });
   });
 
+  // ---------- the tank's own parts (Jasper's idea): steel tracks, a turret and a long gun ----------
+  // A tank track is a chain of steel plates hinged together, a road the tank carries along and lays down in front of
+  // itself. Each side's chain waits folded in a pile inside the belly. It slides down to the wheels, then feeds out
+  // and wraps around them one plate after another (layTracks, below). The turret rises out through the deck, and the
+  // gun stretches out of it in three nested tubes, like the helicopter's tail boom.
+  const tankFrom = joints.length;
+  const tank = quietly(() => {
+    const T = { tracks: [], barrel: [] };
+    const R = 0.47, ZF = 1.45, N = 28, P = 2 * 2 * ZF + 2 * PI * R;      // plates go around the wheels on a loop this long
+    const plateGeo = (() => {                                            // a plate with a cleat that bites the ground
+      const a = new THREE.BoxGeometry(0.46, 0.05, 0.29), b = new THREE.BoxGeometry(0.46, 0.04, 0.06); b.translate(0, -0.04, 0);
+      const pin = new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8); pin.rotateZ(H); pin.translate(0, 0, 0.145);
+      return [a, b, pin];
+    })();
+    for (const s of [1, -1]) {
+      const c = J(root, [s * 0.22, 0.1, 1.2], { kind: 'acc', ord: 1.6, tank: { p: [s * 0.78, -1.14, 0.55] }, say: { tank: s > 0 ? 'Steel tracks feed out and wrap around the wheels' : null } });
+      const plates = [];
+      for (let i = 0; i < N; i++) {
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(plateGeo[0], M.gun), new THREE.Mesh(plateGeo[1], M.iron), new THREE.Mesh(plateGeo[2], M.steel));
+        c.add(g); plates.push(g);
+      }
+      T.tracks.push({ j: c, s, plates, phase: 0 });
+    }
+    Object.assign(T, { R, ZF, N, P });
+    // the turret: a low, wide steel box with a sloped front, the commander's hatch on top and the gun in front
+    const tur = J(root, [0, 0.1, 1.4], { kind: 'acc', ord: 2.6, tank: { p: [0, 0.6, 0] }, say: { tank: 'A turret rises up out of the deck' } });
+    tur.add(box(1.22, 0.36, 1.2, M.white, 0, 0.18, -0.1));
+    const wedge = box(1.1, 0.3, 0.42, M.white, 0, 0.17, 0.62); wedge.rotation.x = 0.42; tur.add(wedge);
+    tur.add(box(1.24, 0.07, 1.22, M.livery, 0, 0.27, -0.1), box(1.0, 0.04, 0.9, M.grey, 0, 0.38, -0.2));
+    tur.add(box(0.9, 0.22, 0.5, M.gun, 0, 0.16, -0.88));                                               // the bustle at the back: a box for spare things
+    tur.add(decal(tex && tex.emblem, 0.34, 0.34, [0.615, 0.17, -0.25], [1, 0, 0], [0, 1, 0]), decal(tex && tex.emblem, 0.34, 0.34, [-0.615, 0.17, -0.25], [-1, 0, 0], [0, 1, 0]));
+    for (const x of [-0.42, 0.42]) tur.add(box(0.14, 0.08, 0.1, M.glass, x, 0.4, 0.22));                 // periscopes, for seeing out with the hatch shut
+    const aerial = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 1.3, 6), M.dark); aerial.position.set(-0.5, 1.0, -0.9); tur.add(aerial);
+    // commander's cupola and hatch, and the commander who rides inside
+    const cup = new THREE.Group(); cup.position.set(0.3, 0.4, -0.35); tur.add(cup);
+    cup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.12, 18), M.grey).translateY(0.06));
+    const hatch = new THREE.Group(); hatch.position.set(0, 0.125, -0.19); cup.add(hatch);
+    hatch.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.035, 18), M.white).translateZ(0.19));
+    const cmd = new THREE.Group(); cup.add(cmd);
+    const SK = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
+    cmd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.3, 12), SK(0x56624a)).translateY(-0.06));
+    cmd.add(new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), SK(0xf0c8a0)).translateY(0.17));
+    cmd.add(new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 8, 0, PI * 2, 0, 1.5), M.livery).translateY(0.19));
+    cmd.add(box(0.03, 0.025, 0.01, M.dark, -0.03, 0.17, 0.083), box(0.03, 0.025, 0.01, M.dark, 0.03, 0.17, 0.083));
+    const arm = new THREE.Group(); arm.position.set(-0.12, 0.05, 0); cmd.add(arm);
+    arm.add(box(0.05, 0.22, 0.05, SK(0x56624a), 0, -0.09, 0));
+    cmd.position.y = -0.45; cmd.visible = false;
+    // the gun: it tips up and down on a pin in the front of the turret
+    const elev = new THREE.Group(); elev.position.set(0, 0.2, 0.62); tur.add(elev);
+    elev.add(box(0.42, 0.3, 0.3, M.gun, 0, 0, 0.12));                                                  // the mantlet, armor around the gun
+    const cradle = new THREE.Group(); elev.add(cradle);                                                 // it slides back when the gun fires
+    let prev = cradle;
+    for (let k = 0; k < 3; k++) {
+      const r = 0.085 - k * 0.012, len = 0.92;
+      const b = J(prev, k ? [0, 0, 0] : [0, 0, 0.1], { kind: 'acc', ord: 3.2 + k * 0.25, tank: { p: [0, 0, k ? 0.86 : 0.18] }, say: { tank: k === 1 ? 'The gun stretches out, three tubes long' : null } });
+      const t = tube(r, r, len, M.gun); t.position.z = len / 2 - 0.05; b.add(t);
+      if (k === 1) b.add(tube(r + 0.05, r + 0.05, 0.32, M.gun).translateZ(0.5));                        // the bulge pulls smoke out of the barrel
+      if (k === 2) { b.add(tube(r + 0.02, r + 0.02, 0.16, M.dark).translateZ(len - 0.1)); const bore = new THREE.Mesh(new THREE.CircleGeometry(r * 0.7, 14), M.coal); bore.position.z = len - 0.019; b.add(bore); }
+      T.barrel.push(b); prev = b;
+    }
+    const muzzle = new THREE.Group(); muzzle.position.z = 0.9; prev.add(muzzle);
+    for (const j of joints.slice(tankFrom)) j.userData.tankOnly = true;      // tucked away inside, they stay put in a truck crash
+    for (const j of joints.slice(tankFrom)) j.traverse(o => { if (o.isMesh) o.userData.tank = true; });
+    T.stowed = [...T.tracks.map(t => t.j), tur];
+    return Object.assign(T, { turret: tur, elev, cradle, hatch, cmd, arm, cup, muzzle, snorkel });
+  });
+
   bot.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
   const headJ = head;
   const cur = joints.map(j => ({ P: j.userData.poses[0].P.slice(), R: j.userData.poses[0].R.slice(), S: j.userData.poses[0].S.slice() }));
-  return { bot, joints, cur, fans, flames, wheels, drivers, rods, truckWheels, navLights, M, head: headJ, stack: stackJ, sideDoor: sd, mask, named, truckBits, sizeBits, jr, cargo, airbag, tractorBits, heli };
+  return { bot, joints, cur, fans, flames, wheels, drivers, rods, truckWheels, navLights, M, head: headJ, stack: stackJ, sideDoor: sd, mask, named, truckBits, sizeBits, jr, cargo, airbag, tractorBits, heli, tank };
 }
 
 // ---------- morph planner ----------
@@ -939,7 +1012,11 @@ function planMorph(rig, to, fromMode) {
     for (const m in u.bodyArc) if (fromMode === MODES.indexOf(m)) return u.bodyArc[m];
     return 0;
   };
-  const target = MODES[to];
+  // the tank grows out of the rover shape, so the rover's rules for moving parts in order count for it too
+  const asRover = m => m === 'tank' ? 'rover' : m;
+  const target = asRover(MODES[to]);
+  fromMode = fromMode === MODES.indexOf('tank') ? MODES.indexOf('rover') : fromMode;
+  const lab = u => MODES[to] in u.say ? u.say[MODES[to]] : u.say[target];      // a tank caption, or else the rover's
   const A = [], B = [], C = [];
   rig.joints.forEach((j, i) => {
     const u = j.userData;
@@ -949,14 +1026,14 @@ function planMorph(rig, to, fromMode) {
     // late: {mode, ord} moves this part last on the way into that mode (after the parts it rides on are out),
     // and first on the way out of it.
     // first: {mode, ord} is the other way round: it tucks away before anything else moves.
-    if (u.late && target === u.late.mode) { C.push({ i, a: cur, b: tgt, ord: u.late.ord, label: u.say[target], w: 'light' }); return; }
+    if (u.late && target === u.late.mode) { C.push({ i, a: cur, b: tgt, ord: u.late.ord, label: lab(u), w: 'light' }); return; }
     if (u.late && fromMode === MODES.indexOf(u.late.mode)) { A.push({ i, a: cur, b: tgt, ord: 99, label: null, w: 'light' }); return; }
-    if (u.first && target === u.first.mode) { A.push({ i, a: cur, b: tgt, ord: u.first.ord, label: u.say[target], w: 'light' }); return; }
+    if (u.first && target === u.first.mode) { A.push({ i, a: cur, b: tgt, ord: u.first.ord, label: lab(u), w: 'light' }); return; }
     if (u.first && fromMode === MODES.indexOf(u.first.mode)) { C.push({ i, a: cur, b: tgt, ord: -1, label: null, w: 'light' }); return; }
     if (u.kind === 'acc') {
       if (!eq(cur, u.stow)) A.push({ i, a: cur, b: u.stow, ord: u.ord, label: u.stowSay, w: 'light', arc: u.arc, scale: 'last' });
-      if (!eq(u.stow, tgt)) C.push({ i, a: u.stow, b: tgt, ord: u.ord, label: u.say[target], w: 'light', lock: u.lock, arc: u.arc, scale: u.arc ? 'first' : null });
-    } else B.push({ i, a: cur, b: tgt, ord: u.ord, label: u.say[target], w: 'heavy', lock: u.lock, arc: bodyArc(u, target) });
+      if (!eq(u.stow, tgt)) C.push({ i, a: u.stow, b: tgt, ord: u.ord, label: lab(u), w: 'light', lock: u.lock, arc: u.arc, scale: u.arc ? 'first' : null });
+    } else B.push({ i, a: cur, b: tgt, ord: u.ord, label: lab(u), w: 'heavy', lock: u.lock, arc: bodyArc(u, target) });
   });
   // Parts sharing an `ord` move together; groups follow one another with overlap.
   const stagger = (list, t0, desc, per) => {
@@ -1029,10 +1106,38 @@ function poseRig(rig, plan, t, ease) {
   });
   // The helicopter's parts aren't drawn while they're all the way inside, shut in where nobody could see them.
   for (const j of rig.heli.stowed) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) > 1e-9; }
+  for (const j of rig.tank.stowed) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) > 1e-9; }
+  layTracks(rig);
   // Visor glows only while the face is showing
   const hk = c01(-rig.cur[rig.joints.indexOf(rig.head)].R[0] / (Math.PI / 2));
   rig.M.visor.emissiveIntensity = 0.1 + 1.8 * Math.pow(hk, 3);
 }
+// The tank's track plates: piled up while the chain slides down to the wheels, then fed out around them, the plate in
+// front leading. Once they're around, `phase` runs them around the loop as the track turns (set by the game).
+function layTracks(rig) {
+  const T = rig.tank, R = T.R, ZF = T.ZF, N = T.N, P = T.P, A = PI_ * R;
+  const at = (s, out) => {                    // a spot on the loop, starting at the middle of the bottom and going forward
+    s = ((s % P) + P) % P;
+    if (s < ZF) { out.z = s; out.y = -R; out.a = 0; return; }
+    s -= ZF; if (s < A) { const f = s / R; out.z = ZF + R * Math.sin(f); out.y = -R * Math.cos(f); out.a = -f; return; }
+    s -= A; if (s < 2 * ZF) { out.z = ZF - s; out.y = R; out.a = -PI_; return; }
+    s -= 2 * ZF; if (s < A) { const f = s / R; out.z = -ZF - R * Math.sin(f); out.y = R * Math.cos(f); out.a = -PI_ - f; return; }
+    s -= A; out.z = -ZF + s; out.y = -R; out.a = -2 * PI_;
+  };
+  const o = { z: 0, y: 0, a: 0 };
+  for (const t of T.tracks) {
+    const u = t.j.userData, st = u.stow.P, go = u.poses[MODES.indexOf('tank')].P, p = t.j.position;
+    const whole = Math.hypot(go[0] - st[0], go[1] - st[1], go[2] - st[2]), left = Math.hypot(go[0] - p.x, go[1] - p.y, go[2] - p.z);
+    const f = 1 - left / whole, feed = f < 0.55 ? 0 : (f - 0.55) / 0.45, L = P * feed * feed * (3 - 2 * feed);
+    const ph = feed >= 1 ? t.phase : 0;
+    t.plates.forEach((g, i) => {
+      const si = i * P / N;
+      at(feed >= 1 ? si + ph : Math.max(0, si - (P - L)), o);
+      g.position.set(0, o.y + (feed >= 1 ? 0 : (si - (P - L) <= 0 ? i * 0.002 : 0)), o.z); g.rotation.x = o.a;
+    });
+  }
+}
+const PI_ = Math.PI;
 // Exact world-space bounds from vertices (Box3.setFromObject in r128 pads rotated boxes).
 // The toy's exact outline: the box around every corner point of every part, as placed right now.
 // To keep it quick, each part remembers its own box and only measures again when it has moved, and each
@@ -1054,6 +1159,7 @@ function exactBox(THREE, root, skip) {
   const box = new THREE.Box3(), v = new THREE.Vector3();
   root.traverse(o => {
     if (!o.isMesh || (skip && skip.has(o))) return;
+    if (o.userData.tank) { let q = o; while (q && q.visible) q = q.parent; if (q) return; }   // the tank's parts count only when they're out
     const pos = o.geometry.attributes.position, e = o.matrixWorld.elements;
     let c = boxCache.get(o);
     if (!c || c.pos !== pos || c.version !== pos.version || c.e.some((x, n) => x !== e[n])) {

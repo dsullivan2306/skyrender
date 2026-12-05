@@ -34,7 +34,7 @@ const flying = () => on() && settled() && !S.parkState;
 
 function build() {
   quietly(() => {
-    V = buildValley(); ui = buildControls(C); K = buildCockpit();
+    V = V || buildValley(); ui = buildControls(C); K = buildCockpit();
     blob = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1c2018, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); blob.visible = false; scene.add(blob);
     dust = []; for (let i = 0; i < 44; i++) { const m = new THREE.Mesh(puff, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); dust.push({ m, t: 9, life: 1, vx: 0, vz: 0, vy: 0 }); }
     // the crew that walks out: co-pilot, crew chief and medic, then a small captain in a maroon helmet who boards last
@@ -307,8 +307,8 @@ function runRoom(dt) {
 // ---------- every frame ----------
 function runHeli(dt, sdt, live) {
   const want = on() && !S.parkState ? 1 : 0;
-  if (on() && !V) build();
-  if (!V) return;
+  if (on() && !ui) build();
+  if (!ui) return;
   if (on() && !settled()) heliReset();
   h.t += dt;
   const playing = on() && live, busy = S.pending !== null || h.auto;
@@ -405,6 +405,9 @@ function drawHeli() { drawCockpit(K, indoors() ? H.scene : scene); if (indoors()
 const heliRoom = () => indoors(), heliLook = t => indoors() ? H.look(t) : t;
 function drawRoom() { renderer.render(H.scene, camera); H.draw(); }
 
+// The valley is shared: the tank drives in it too (tank/tank.js). Whoever comes first builds it.
+function useValley() { if (!V) quietly(() => { V = buildValley(); }); return V; }
+
 window.__heli = { h, C, R, get hosp() { return H ? H.state() : null; }, get crew() { return crew ? crew.map(p => ({ v: p.visible, x: p.position.x, z: p.position.z })) : []; }, get look() { return K ? { yaw: K.yaw, pitch: K.pitch } : null; }, set look(v) { K.yaw = v.yaw; K.pitch = v.pitch; }, greet: i => greet(K.crew[i]), ground: (x, z) => groundAt(V, x, z), place: (x, y, z) => { h.x = x; h.z = z; h.y = y; h.landed = false; h.floor = groundAt(V, x, z); }, get dust() { return dust ? dust.filter(d => d.m.visible).length : 0; }, get rings() { return V ? V.rings.filter(r => r.visible).length : 0; }, get ducks() { return V ? V.ducks.map(d => [d.d.position.x, d.d.position.z]) : []; }, rig: rig.heli };
 
-export { drawHeli, heliAct, heliCaption, heliInside, heliPointer, heliPose, heliLook, heliReset, heliRoom, heliView, drawRoom, placeHeli, runHeli };
+export { useValley, drawHeli, heliAct, heliCaption, heliInside, heliPointer, heliPose, heliLook, heliReset, heliRoom, heliView, drawRoom, placeHeli, runHeli };

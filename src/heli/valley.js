@@ -182,4 +182,4 @@ function runValley(V, dt, o) {
 }
 function stillTrees() { for (const s of scrollers) if (s.obj.type === 'Group') s.obj.rotation.z = 0; }
 
-export { EDGE, HOSP, LAKE, MTN, YARD, buildValley, groundAt, runValley, stillTrees };
+export { EDGE, HOSP, LAKE, MTN, YARD, buildValley, groundAt, hillAt, runValley, stillTrees };

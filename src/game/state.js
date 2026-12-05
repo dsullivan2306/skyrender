@@ -33,9 +33,10 @@ function mergeFixedParts(rig) {
     before += list.length;
     if (list.length < 2) { after += list.length; continue; }
     const join = () => { const geo = BufferGeometryUtils.mergeBufferGeometries(list.map(o => o.geometry.clone().applyMatrix4(o.matrix))); return geo && new THREE.Mesh(geo, list[0].material); };
-    const m = list[0].userData.heli ? quietly(join) : join();      // the helicopter's parts keep their own random numbers (rig.js)
+    const m = list[0].userData.heli || list[0].userData.tank ? quietly(join) : join();      // the helicopter's and the tank's parts keep their own random numbers (rig.js)
     if (!m) { after += list.length; continue; }
     m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder;
+    if (list[0].userData.tank) m.userData.tank = true;   // the toy's outline leaves out the tank's parts while they're put away
     const parent = list[0].parent; for (const o of list) parent.remove(o); parent.add(m);
     after++;
   }
@@ -71,7 +72,8 @@ const ENV = [
   { runway: 0, track: 0, pad: 0, launch: 0, road: 1, farm: 0 },   // truck: country road
   { runway: 0, track: 0, pad: 0, launch: 0, road: 0, farm: 1 },   // tractor: Jasper's farm
   { runway: 1, track: 0, pad: 0, launch: 0, road: 0, farm: 0 },   // rover: never a place of its own (it's on Mars or the Moon)
-  { runway: 0, track: 0, pad: 1, launch: 0, road: 0, farm: 0 }    // helicopter: on the landing pad
+  { runway: 0, track: 0, pad: 1, launch: 0, road: 0, farm: 0 },   // helicopter: on the landing pad
+  { runway: 0, track: 0, pad: 1, launch: 0, road: 0, farm: 0 }    // tank: on the pad in Jasper's Valley
 ];
 
 const S = {
@@ -98,6 +100,8 @@ const S = {
   jrPhase: 0, jrU: 0, jrLoop: 0, jrW: 0, jrDoor: 0,
   // helicopter (heli/heli.js): away from the pad or blades still turning, and how fast the blades spin
   heliAway: false, heliRpm: 0,
+  // tank (tank/tank.js): away from home, so a new mode waits until it's back
+  tankAway: false, tankSpeed: 0,
   // toggles: which are switched on, and how far each has animated
   on: { size: 'medium' }, blend: {},
   // robot
@@ -120,7 +124,7 @@ const box = new THREE.Box3();           // the toy's bounding box this frame, me
 
 const settled = () => S.tt >= S.plan.T;
 const targetMode = () => S.pending ?? S.plan.to;
-const airborne = () => settled() && ((S.plan.to === 3 && S.launchT > 4.5) || (S.plan.to === 0 && S.planeT > 2) || (S.plan.to === 7 && S.heliAway));
+const airborne = () => settled() && ((S.plan.to === 3 && S.launchT > 4.5) || (S.plan.to === 0 && S.planeT > 2) || (S.plan.to === 7 && S.heliAway) || (S.plan.to === 8 && S.tankAway));
 function say(text, secs = 1.6) { S.flash = { text, until: S.clockT + secs }; }
 
 export { ENV, S, box, airborne, c01, clamp01, ease, flyer, lerp, lerpJ, linked, rig, say, settled, sm, targetMode, wrap };

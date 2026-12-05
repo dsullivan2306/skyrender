@@ -117,6 +117,12 @@ const sfx = {
   xray: () => play(t => { tone(1400, t, 0.5, 'sine', 0.035); noise(t, 0.5, 300, 0.03, 'lowpass'); }),
   monitor: () => play(t => tone(880, t, 0.09, 'sine', 0.018)),
   lullaby: () => play(t => { [392, 494, 440, 392, 330, 392, 440, 392, 349, 330, 294, 262].forEach((f, i) => tone(f, t + i * 0.62, 0.9, 'sine', 0.03)); }),
+  // the tank: a deep boom (the practice round leaving the gun), a wooden clack when a target is hit, the loader
+  // closing the gun's back door on the next round, and a big splash into the lake
+  cannon: () => play(t => { noise(t, 1.4, 220, 0.38, 'lowpass'); tone(55, t, 0.9, 'sine', 0.2, 32); noise(t, 0.12, 1500, 0.1); }),
+  targetHit: () => play(t => { noise(t, 0.08, 900, 0.12); tone(240, t, 0.12, 'triangle', 0.06, 150); }),
+  loaded: () => play(t => { tone(320, t, 0.08, 'square', 0.035, 180); noise(t, 0.06, 2200, 0.05, 'highpass'); tone(260, t + 0.18, 0.1, 'square', 0.035, 150); }),
+  splash: () => play(t => { noise(t, 0.9, 900, 0.12, 'bandpass'); noise(t + 0.1, 0.7, 2600, 0.05, 'highpass'); }),
   deluge: () => play(t => { noise(t, 6, 900, 0.05, 'bandpass'); noise(t, 6, 2600, 0.02, 'highpass'); }),
   beep: hi => play(t => tone(hi ? 1046 : 784, t, hi ? 0.4 : 0.12, 'sine', 0.07)),
   size: up => play(t => { tone(up ? 90 : 520, t, 0.9, 'sawtooth', 0.05, up ? 420 : 110); tone(up ? 180 : 1040, t, 0.9, 'sine', 0.06, up ? 840 : 220); }),

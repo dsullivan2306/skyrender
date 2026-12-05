@@ -55,6 +55,10 @@ results.push(await measure('In the hospital', async () => {
   await page.evaluate(() => { const g = window.__heli; Object.assign(g.C, { throttle: 1, lever: 0.5 }); Object.assign(g.h, { x: 20, y: 8, z: 50, landed: false, yaw: 0.6 }); });
 }));
 results.push(await measure('Truck crash', async () => { await page.tap('[data-mode="4"]'); await page.waitForTimeout(3500); await page.getByRole('button', { name: 'Crash!', exact: true }).tap(); }));
+results.push(await measure('Tank', async () => {                          // driving and turning at the practice range
+  await page.tap('[data-mode="8"]'); await page.waitForTimeout(9000);
+  await page.evaluate(() => { const g = window.__tank; g.place(-10, -2, -Math.PI / 2); Object.assign(g.C, { L: 0.9, R: 0.75 }); });
+}));
 results.push(await measure('Airport inside', async () => { await page.tap('[data-mode="0"]'); await page.waitForTimeout(3500); await page.getByRole('button', { name: 'Go inside airport', exact: true }).tap(); }));
 results.push(await measure('Space, astronauts', async () => {             // the telescope window and the photo draw the scene again
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(17000);           // a fresh start: plane mode takes off by itself

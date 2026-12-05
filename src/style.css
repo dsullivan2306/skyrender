@@ -90,8 +90,10 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 #snap figcaption, #xray figcaption { padding-top: 4px; font-size: 0.8rem; font-weight: 600; text-align: center; color: #2a2a2a; }
 
 /* The helicopter's controls: blades and lift levers on the left, stick and pedals on the right */
-#heli { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#heli[hidden] { display: none; }
+#heli, #tankc { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#heli[hidden], #tankc[hidden] { display: none; }
+.tank-col { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.tank-col .pedals { flex-direction: column; }
 .heli-side { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
 .heli-right { flex-direction: column; align-items: center; gap: 8px; }
 .lever { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 72px; padding: 7px 0 8px; border-radius: 20px; background: var(--bar-bg); }
@@ -112,5 +114,5 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 .pedal.down { background: var(--ink); color: var(--bg); }
 body.in-heli .scrub { display: none; }
 body.in-heli .side { max-height: calc(100vh - var(--bar, 110px) - 212px); }
-@media (max-height: 700px) and (min-width: 700px) { .heli-right { margin-right: 150px; } body.in-heli .side { max-height: calc(100vh - 150px); } }
-@media (max-width: 560px) { #heli { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }
+@media (max-height: 700px) and (min-width: 700px) { .heli-right, .tank-right { margin-right: 150px; } body.in-heli .side { max-height: calc(100vh - 150px); } }
+@media (max-width: 560px) { #heli, #tankc { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }

@@ -26,6 +26,7 @@ import * as moonTrip from './space/moontrip.js';  // Jasper's first idea: the hu
 import * as planets from './space/planets.js';    // Jasper's second idea: all the planets, flying to them, landing on Mars
 
 import * as heli from './heli/heli.js';             // Jasper's helicopter: flying it, the valley, the crew, the cockpit
+import * as tank from './tank/tank.js';             // Jasper's tank: two track levers, the turret, the practice range
 
-link({ ...truck, ...cabin, ...moonTrip, ...planets, ...heli });
+link({ ...truck, ...cabin, ...moonTrip, ...planets, ...heli, ...tank });
 start();
