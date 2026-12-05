@@ -213,7 +213,7 @@ function fire() {
   if (t.depth > 0.4) { say('Not under water! Drive out of the lake first', 2.4); return; }
   if (t.load > 0) { say('Wait, the loader is putting in the next practice round', 2.2); return; }
   const c = center(), d = rangeDist(), toward = bearing(RANGE.x, RANGE.z), off = wrapA(t.aimW - toward), wide = Math.atan2(24, d) + 0.06;
-  if (d > 32) { say('Tank crews only fire at the practice range. Drive over to the targets first', 3.4); return; }
+  if (d > 32) { say('Tank crews only fire at the practice range, where it\'s safe. Off we go!', 3.4); goHome('range'); return; }
   if (c.x < BERM.x + 6) { say('Too close to the dirt hill! Back up first', 2.4); return; }
   if (Math.abs(off) > wide) { say('Only toward the dirt hill, where it\'s safe! Turn the turret ' + (off > 0 ? 'right' : 'left'), 3.2); return; }
   const s = shells.find(q => !q.live); if (!s) return;
@@ -280,8 +280,11 @@ function goHome(why) {
 function runHome(dt) {
   if (!t.home) return;
   t.homeT += dt;
-  if (t.homeT > 0.45 && t.homeT - dt <= 0.45) { const keep = t.home; tankReset(); t.home = keep; t.homeT = 0.46; fadeEl().style.opacity = '0'; }
-  if (t.homeT > 0.9) { if (t.home === 'button') say('Home again, on the pad', 2); t.home = null; }
+  if (t.homeT > 0.45 && t.homeT - dt <= 0.45) {
+    const keep = t.home; tankReset(); t.home = keep; t.homeT = 0.46; fadeEl().style.opacity = '0';
+    if (keep === 'range') { t.yaw = t.aimW = -Math.PI / 2; t.aim = 0; t.x = RANGE.x + 30; t.z = RANGE.z - MZ; }   // at the range, facing the targets
+  }
+  if (t.homeT > 0.9) { if (t.home === 'button') say('Home again, on the pad', 2); if (t.home === 'range') say('The practice range! Turn the turret toward a target, then Fire!', 3.4); t.home = null; }
 }
 
 function tankAct(id) {
@@ -299,7 +302,7 @@ function press(id, v) { const b = document.querySelector(`#acts [data-id="${id}"
 
 function tankCaption() {
   if (S.pending !== null || t.home === 'pending') return 'Back to the home pad first';
-  if (t.home) return 'Back to the home pad';
+  if (t.home) return t.home === 'range' ? 'Off to the practice range' : 'Back to the home pad';
   const v = (t.vL + t.vR) / 2, cmdL = C.L - 0.5, cmdR = C.R - 0.5, c = center();
   if (t.block === 'steep') return 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
   if (t.crunch > 0) return 'Crunch! A tank is so heavy it can push a tree right over';
@@ -363,7 +366,7 @@ function runTank(dt, sdt, live) {
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('thome', b => { b.hidden = Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01; });
-    set('fire', b => { b.hidden = rangeDist() > 32 || t.depth > 0.4; });
+    set('fire', b => { b.hidden = t.depth > 0.4 || !!t.home; });
     // stopped somewhere away from home: he can name the place, and a sign goes up beside the tank
     if (V) { const c = center(); runPlaces(V, { x: c.x, z: c.z, yaw: t.yaw, place: groundAt(V, c.x, c.z).place }, driving() && !t.home && S.pending === null && Math.abs(t.vL) + Math.abs(t.vR) < 0.3 && t.depth === 0 && Math.hypot(c.x, c.z) > 9); }
   }

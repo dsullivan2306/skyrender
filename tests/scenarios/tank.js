@@ -67,9 +67,13 @@ export default async ({ page, step, shot, act, click }) => {
   must(v.snorK > 0.95 && v.hatchK < 0.5, 'snorkel up, hatch shut', v); await step(20); await shot('tank-lake'); await step(160); c = await cap(); must(c.includes('snorkel'), 'tells about the snorkel', c);
   v = await until(q => q.depth === 0 && q.z < -75, 'drives out the other side', 1600); await step(80); v = await T(); must(v.snorK < 0.1, 'snorkel back down', v); await both(0.5, 0.5); await step(30);
 
+  // Fire! far from the range: it says why, and takes him to the range
+  await place(20, 30, 0); await step(10); must(await shown('Fire!'), 'Fire! is always there', {});
+  await act('Fire!'); await rest(); await step(2); c = await cap(); must(c.includes('only fire at the practice range'), 'says why', c);
+  v = await until(q => !q.home && Math.hypot(q.x + 14, q.z + 2 + 1.75) < 0.01, 'takes him to the range', 200, 2); must(v.fired === 0 && Math.abs(v.yaw + Math.PI / 2) < 1e-9, 'facing the targets, nothing fired', v); await step(80);
   // the practice range
-  await place(-14, -2, -Math.PI / 2); await step(30); c = await cap(); must(c.includes('red flag'), 'the range has a red flag', c); await shot('tank-range');
-  await page.evaluate(() => window.__tank.aim(Math.PI / 2)); await step(2); await act('Fire!'); await rest(); await step(5); v = await T(); must(v.fired === 0, 'never fires away from the dirt hill', v); c = await cap(); must(c.includes('safe'), 'says why', c);
+  await place(-14, -2, -Math.PI / 2); await page.evaluate(() => window.__tank.aim(Math.PI / 2)); await step(30); c = await cap(); must(c.includes('red flag'), 'the range has a red flag', c); await shot('tank-range');
+  await step(2); await act('Fire!'); await rest(); await step(5); v = await T(); must(v.fired === 0, 'never fires away from the dirt hill', v); c = await cap(); must(c.includes('safe'), 'says why', c);
   await page.evaluate(() => window.__tank.aim(-Math.PI / 2)); await step(2);
   await hold('Turret right', 4); v = await until(q => q.lock, 'the laser finds a target', 400);
   await step(200); v = await T(); must(v.elev > 0.08, 'the computer tips the gun up', v); c = await cap(); must(c.includes('meters'), 'the laser says how far', c); await shot('tank-aim');
