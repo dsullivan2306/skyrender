@@ -4,3 +4,7 @@ tests/shots/
 tests/shots-ipad/
 tests/compare/
 .DS_Store
+
+# iCloud's duplicate copies
+* 2.png
+* 2.*

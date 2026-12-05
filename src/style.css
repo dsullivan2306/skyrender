@@ -56,6 +56,13 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 .pick-actions button { padding: 9px 15px; font-size: .9rem; }
 #cabFade { position: fixed; inset: 0; background: #0d1114; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 4; }
 
+/* Name this place: the same card as Jasper's ideas */
+#placeDlg { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); z-index: 6; width: min(460px, calc(100vw - 32px)); box-sizing: border-box;
+  background: var(--bar-bg); backdrop-filter: blur(10px); border: 1.5px solid var(--ink); border-radius: 18px; padding: 20px 22px; }
+#placeDlg[hidden] { display: none; }
+.place-tip { margin: 10px 0 0; font-size: .9rem; color: var(--muted); }
+.place-acts { gap: 8px; flex-wrap: wrap; }
+.place-acts button[hidden] { display: none; }
 /* Jasper's ideas */
 .ideas-btn { padding: 6px 12px; font-size: .8rem; margin-top: 6px; pointer-events: auto; }   /* the bar itself lets taps through to the 3D view */
 #ideas { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; box-sizing: border-box;

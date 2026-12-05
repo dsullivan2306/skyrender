@@ -10,6 +10,7 @@ import { EDGE, HOSP, LAKE, MTN, YARD, buildValley, groundAt, runValley, stillTre
 import { buildControls } from './controls.js';
 import { buildHospital } from './hospital.js';
 import { buildCockpit, crewMember, drawCockpit, greet, runCockpit, tapCockpit } from './cockpit.js';
+import { hidePlaces, namePlace, runPlaces } from './places.js';
 
 // Jasper's idea: "Skyrender is going to be a great amazing helicopter and the crew will be boarding just like the plane
 // and I will control the flight and blade". He flies it himself, with the same controls a real pilot has:
@@ -47,6 +48,7 @@ function build() {
 }
 // back on the home pad, blades stopped
 function heliReset() {
+  hidePlaces();
   if (R.phase) { setRoom(false); fadeEl().style.opacity = '0'; } R.phase = null; R.s = 1; R.back = null; if (flyerRef) flyerRef.scale.setScalar(1);
   Object.assign(h, { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, yaw: 0, vyaw: 0, rpm: 0, spin: 0, tailSpin: 0, pitch: 0, roll: 0, agl: 0, landed: true, auto: null, board: null, inside: false, wind: 0, flew: false, wasUp: false, edge: 0, rise: 0, sinkT: 0, crewIn: on() ? h.crewIn : false });
   h.floor = { y: 0, kind: 'pad', place: 'home' };
@@ -65,6 +67,7 @@ function heliAct(id) {
   if (!flying() || S.pending !== null) return;
   if (id === 'hosp') { if (indoors()) goOut(H.roof); else if (canGoIn()) goIn(); return; }
   if (id === 'use') { if (indoors()) H.use(); return; }
+  if (id === 'name') { namePlace(); return; }
   if (id === 'crew') { if (h.board && h.board.ask) comeAboard(); else startBoard(); }
   if (id === 'inside') seat(S.on.inside);
   if (id === 'tail') say(S.on.tail ? (h.agl > 0.3 ? 'No tail blades! The big blades spin one way, so the body spins the other way' : 'Tail blades stopped. Take off and see what happens!') : 'Tail blades on. They push sideways to hold the body still', 3.6);
@@ -369,6 +372,8 @@ function runHeli(dt, sdt, live) {
     set('tail', b => { b.hidden = !!R.phase; });
     set('door', b => { b.hidden = !!h.board || !h.landed || !!R.phase; if (b.hidden && S.on.door) { S.on.door = false; press('door', false); } });
     set('fhome', b => { b.hidden = (h.landed && h.floor.place === 'home') || !!h.auto; });
+    // landed somewhere outside (not on the home pad): he can name the place, and a sign goes up
+    runPlaces(V, { x: h.x, z: h.z + 0.75, yaw: h.yaw, place: h.floor.place }, flying() && h.landed && !R.phase && !h.auto && !h.board && S.pending === null && h.floor.place !== 'home');
   }
   if (heliInside()) runCockpit(K, dt, { rpm: h.rpm, spin: h.spin, agl: h.agl * (indoors() ? TINY : 1), speed: Math.hypot(h.vx, h.vz) * (indoors() ? TINY : 1), roll: h.roll, pitch: h.pitch, yaw: h.yaw, x: gx, z: gz, crewIn: h.crewIn, t: h.t, still: reduceMotion }, C, ease(c01(S.nightK)), flyerRef);
 }

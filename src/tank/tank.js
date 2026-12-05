@@ -9,6 +9,7 @@ import { quietly } from '../rig/rig.js';
 import { EDGE, HOSP, LAKE, MTN, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
 import { useValley } from '../heli/heli.js';
 import { buildTankControls } from './controls.js';
+import { hidePlaces, namePlace, runPlaces } from '../heli/places.js';
 
 // Jasper's idea: "Jasper said he would like a new tank". Skyrender becomes a tank and drives around Jasper's Valley,
 // the helicopter's valley. A real tank has no steering wheel: each track has its own lever, so it turns by running one
@@ -78,6 +79,7 @@ function build() {
 }
 
 function tankReset() {
+  hidePlaces();
   Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0 });
   Object.assign(C, { L: 0.5, R: 0.5, sx: 0, sy: 0, turn: 0, touched: false });
   if (rig.tank) for (const tr of rig.tank.tracks) tr.phase = 0;
@@ -285,6 +287,7 @@ function runHome(dt) {
 function tankAct(id) {
   if (!driving()) return;
   if (id === 'fire') fire();
+  if (id === 'name') namePlace();
   if (id === 'thome') { if (Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01) say('We are home!', 1.6); else goHome('button'); }
   if (id === 'thatch') {
     if (S.on.thatch && t.depth > 0.4) { S.on.thatch = false; press('thatch', false); say('Not under water! The water would pour in', 2.6); return; }
@@ -361,6 +364,8 @@ function runTank(dt, sdt, live) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('thome', b => { b.hidden = Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01; });
     set('fire', b => { b.hidden = rangeDist() > 32 || t.depth > 0.4; });
+    // stopped somewhere away from home: he can name the place, and a sign goes up beside the tank
+    if (V) { const c = center(); runPlaces(V, { x: c.x, z: c.z, yaw: t.yaw, place: groundAt(V, c.x, c.z).place }, driving() && !t.home && S.pending === null && Math.abs(t.vL) + Math.abs(t.vR) < 0.3 && t.depth === 0 && Math.hypot(c.x, c.z) > 9); }
   }
 }
 // after the rig is posed: the turret turns, the gun tips and recoils, the hatch and the snorkel
