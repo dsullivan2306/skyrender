@@ -58,7 +58,7 @@ export default async ({ page, step, shot, act, click }) => {
   await page.getByRole('button', { name: 'Stop', exact: true }).click(); await rest(); v = await until(q => Math.abs(q.vL) + Math.abs(q.vR) < 0.05, 'Stop stops both tracks'); must(v.C.L === 0.5 && v.C.R === 0.5, 'both levers in the notch', v);
 
   // too steep: Lookout Mountain's top
-  await place(40, 30, Math.atan2(64 - 40, 44 - 30)); await both(1, 1); v = await until(q => q.block === 'steep', 'stops where it is too steep', 900);
+  await place(88, 62, Math.atan2(64 - 88, 44 - 62)); await both(1, 1); v = await until(q => q.block === 'steep', 'stops where it is too steep', 900);
   c = await cap(); must(c.includes('playground slide'), 'says how steep a tank can go', c); await shot('tank-steep'); await both(0.5, 0.5); await step(20);
 
   // Mirror Lake: the snorkel stands up, it drives along the bottom, the hatch is shut

@@ -80,7 +80,7 @@ function build() {
 
 function tankReset() {
   hidePlaces();
-  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0 });
+  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0, auto: null });
   Object.assign(C, { L: 0.5, R: 0.5, sx: 0, sy: 0, turn: 0, touched: false });
   if (rig.tank) for (const tr of rig.tank.tracks) tr.phase = 0;
   if (shells) for (const s of shells) { s.live = false; s.m.visible = false; }
@@ -102,8 +102,25 @@ function under(x, z) {
 // the toy stays in the middle of the screen and the valley slides under it: the tank's middle sits over (t.x, t.z + MZ)
 const center = () => ({ x: t.x, z: t.z + MZ });
 
+// ---------- Lookout Trail: the driver follows the bends by itself, and the stick and levers show what it does ----------
+const near = (P, r) => { const c = center(); return Math.hypot(c.x - P.x, c.z - P.z) < r; };
+function trailIndex() { const c = center(), P = V.trail.pts; let bi = 0, bd = 1e9; P.forEach((p, i) => { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; }
+function startTrail(dir) { const n = trailIndex(); t.auto = { dir, i: n.i }; C.touched = false; C.sx = C.sy = 0; }
+function followTrail() {
+  const P = V.trail.pts, a = t.auto, c = center();
+  if (C.touched) { t.auto = null; C.sx = C.sy = 0; return; }                    // he took the controls back
+  while (a.i >= 0 && a.i < P.length && Math.hypot(P[a.i].x - c.x, P[a.i].z - c.z) < 2.4) a.i += a.dir;
+  if (a.i < 0 || a.i >= P.length) { t.auto = null; C.sx = C.sy = 0; C.L = C.R = 0.5; say(a.dir > 0 ? 'The top of Lookout Mountain! What a view' : 'Back at the bottom of Lookout Trail', 3); return; }
+  const err = wrapA(Math.atan2(P[a.i].x - c.x, P[a.i].z - c.z) - t.yaw);
+  if (Math.abs(err) > 0.55) { C.sy = 0; C.sx = err > 0 ? -1 : 1; }              // a sharp bend: spin around on the spot
+  else { C.sy = 0.7; C.sx = Math.max(-1, Math.min(1, -err * 2.4)); }
+  if (C.mode === 'levers') { C.L = 0.5 + 0.5 * Math.max(-1, Math.min(1, C.sy + C.sx * 0.6)); C.R = 0.5 + 0.5 * Math.max(-1, Math.min(1, C.sy - C.sx * 0.6)); }
+  C.touched = false;
+}
+
 // ---------- driving: each track has its own speed ----------
 function drive(dt) {
+  if (t.auto) followTrail();
   const cmdL = (C.L - 0.5) * 2, cmdR = (C.R - 0.5) * 2;
   const slow = t.depth > 0.5 ? 0.5 : 1;
   t.vL += (cmdL * VMAX * slow - t.vL) * Math.min(1, dt * 1.6); t.vR += (cmdR * VMAX * slow - t.vR) * Math.min(1, dt * 1.6);   // heavy: it takes a moment to get going
@@ -120,6 +137,7 @@ function drive(dt) {
     if (ahead.kind === 'building') block = 'hospital';
     else if (ahead.kind === 'berm') block = 'berm';
     else if (ahead.y - here.y > STEEP * 2.2) block = 'steep';
+    else if (here.y - ahead.y > STEEP * 2.6) block = 'drop';
     else if (Math.hypot(px, pz) > EDGE - 6) block = 'edge';
     else if (ahead.kind === 'water' && t.snorK < 0.95) { block = 'snorkel'; t.wet = true; }
   }
@@ -130,8 +148,11 @@ function drive(dt) {
   t.yaw += spin * dt;                          // it turns around its own middle
   // sit on the ground: front, back, left and right
   const cc = center(), f = [Math.sin(t.yaw), Math.cos(t.yaw)], l = [Math.cos(t.yaw), -Math.sin(t.yaw)];
-  const yF = under(cc.x + f[0] * 1.6, cc.z + f[1] * 1.6).y, yB = under(cc.x - f[0] * 1.6, cc.z - f[1] * 1.6).y;
-  const yL = under(cc.x + l[0], cc.z + l[1]).y, yR = under(cc.x - l[0], cc.z - l[1]).y, yC = under(cc.x, cc.z).y;
+  const yF0 = under(cc.x + f[0] * 1.6, cc.z + f[1] * 1.6), yB0 = under(cc.x - f[0] * 1.6, cc.z - f[1] * 1.6);
+  const uC = under(cc.x, cc.z), onTrail = uC.kind === 'trail', yC = uC.y;
+  const at = (x, z) => { const u = under(x, z); return onTrail && u.kind !== 'trail' ? yC : u.y; };   // on the trail, it rides the trail
+  const yL = at(cc.x + l[0], cc.z + l[1]), yR = at(cc.x - l[0], cc.z - l[1]);
+  const yF = onTrail && yF0.kind !== 'trail' ? yC : yF0.y, yB = onTrail && yB0.kind !== 'trail' ? yC : yB0.y;
   const wantY = Math.max(yC, (yF + yB) / 2, (yL + yR) / 2);
   t.y += (wantY - t.y) * Math.min(1, dt * 8);
   t.pitch += (-Math.atan2(yF - yB, 3.2) - t.pitch) * Math.min(1, dt * 6);
@@ -291,6 +312,7 @@ function tankAct(id) {
   if (!driving()) return;
   if (id === 'fire') fire();
   if (id === 'name') namePlace();
+  if (id === 'trail' && V.trail) { const top = near(MTN, MTN.top + 1); startTrail(top ? -1 : 1); say(top ? 'Down Lookout Trail, nice and slow' : 'Up Lookout Trail! Watch how the driver steers', 2.6); }
   if (id === 'thome') { if (Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01) say('We are home!', 1.6); else goHome('button'); }
   if (id === 'thatch') {
     if (S.on.thatch && t.depth > 0.4) { S.on.thatch = false; press('thatch', false); say('Not under water! The water would pour in', 2.6); return; }
@@ -304,12 +326,17 @@ function tankCaption() {
   if (S.pending !== null || t.home === 'pending') return 'Back to the home pad first';
   if (t.home) return t.home === 'range' ? 'Off to the practice range' : 'Back to the home pad';
   const v = (t.vL + t.vR) / 2, cmdL = C.L - 0.5, cmdR = C.R - 0.5, c = center();
-  if (t.block === 'steep') return 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
+  if (t.block === 'steep') return near(MTN, 30) ? 'Too steep! Tanks climb about as steep as a playground slide. Lookout Trail starts on the side facing home' : 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
+  if (t.block === 'drop') return 'Too steep to go down! Stay on the trail';
   if (t.crunch > 0) return 'Crunch! A tank is so heavy it can push a tree right over';
   if (t.block === 'hospital') return 'That\'s the hospital! Drive around it';
   if (t.block === 'berm') return 'That\'s the dirt hill that catches the rounds. Back up';
   if (t.block === 'edge') return 'That\'s the edge of the valley. Turn around to see home';
   if (t.block === 'snorkel') return 'Wait at the edge while the snorkel goes up';
+  const tk = under(c.x, c.z);
+  if (tk.kind === 'pad' && near(MTN, MTN.top)) return 'The view from the top! Home, Jasper Hospital and Mirror Lake, all at once. The brass disk tells mapmakers how high it is';
+  if (tk.kind === 'trail') return t.auto ? 'Watch the levers: the driver keeps one track a little slower to follow the curve' : 'Lookout Trail winds around the mountain, climbing a little at a time, so it\'s never too steep';
+  if (V.trail && Math.hypot(c.x - V.trail.pts[0].x, c.z - V.trail.pts[0].z) < 12 && Math.abs(v) < 0.2) return 'Lookout Trail starts here. Tap Up the trail, or drive it yourself';
   if (t.depth > 2.4) return 'Driving along the bottom of Mirror Lake! Only the snorkel sticks up, breathing for the engine';
   if (t.depth > 0.3) return 'Into Mirror Lake! The ducks paddle out of the way';
   if (t.load > 2.2) return 'The gun slid back to soak up the push. Springs bring it forward again';
@@ -366,6 +393,7 @@ function runTank(dt, sdt, live) {
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('thome', b => { b.hidden = Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01; });
+    set('trail', b => { const k = V && V.trail ? trailIndex() : null, top = near(MTN, MTN.top + 1), t2 = top ? 'Down the trail' : 'Up the trail'; b.hidden = !k || t.home || !!t.auto || !(top || k.d < 10); if (b.textContent !== t2) b.textContent = t2; });
     set('fire', b => { b.hidden = t.depth > 0.4 || !!t.home; });
     // stopped somewhere away from home: he can name the place, and a sign goes up beside the tank
     if (V) { const c = center(); runPlaces(V, { x: c.x, z: c.z, yaw: t.yaw, place: groundAt(V, c.x, c.z).place }, driving() && !t.home && S.pending === null && Math.abs(t.vL) + Math.abs(t.vR) < 0.3 && t.depth === 0 && Math.hypot(c.x, c.z) > 9); }
@@ -407,11 +435,13 @@ function tankView() {
   const up = driving() && !!V, moving = Math.abs(t.vL) + Math.abs(t.vR) > 0.8;
   const shot = shells && shells.some(s => s.live);
   const lk = t.lock ? 1 : 0;
+  const view = up && V && !moving && !shot && !t.lock && near(MTN, MTN.top);       // on top of the mountain: a slow look all around
+  if (view) return { on: true, chase: true, yaw: t.yaw, theta: t.t * 0.12, phi: 1.02, zoom: 1.0, lean: 0, lx: 0, lz: 0 };
   return { on: up, chase: up && (moving || shot || !!t.lock), yaw: t.yaw, theta: (shot || t.lock) ? t.aimW + Math.PI - 0.25 : undefined, phi: t.lock || shot ? 1.08 : 1.15, zoom: up ? 0.1 + 0.15 * lk : 0,
     lean: up && t.lock ? 0.12 : 0, lx: t.lock ? t.lock.g.x - t.x : 0, lz: t.lock ? t.lock.g.z - t.z : 0 };
 }
 
-window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
+window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, get trail() { return V && V.trail ? { pts: V.trail.pts.length, pads: V.trail.pads.length, head: V.trail.pts[0], top: V.trail.pts[V.trail.pts.length - 1] } : null; }, trailPt: i => V.trail.pts[i], tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
   place: (x, z, yaw = 0) => { t.x = x; t.z = z - MZ; t.yaw = yaw; t.aimW = yaw; t.vL = t.vR = 0; t.block = null; }, aim: a => { t.aimW = a; t.aim = wrapA(a - t.yaw); }, under: (x, z) => V ? under(x, z) : null, rig: rig.tank };
 
 export { placeTank, runTank, tankAct, tankCaption, tankPose, tankReset, tankView };

@@ -3,6 +3,7 @@ import { glow, groundSet } from '../world/setup.js';
 import { hillMat, pineMat, scrollers } from '../scenery/nature.js';
 import { season } from '../scenery/seasons.js';
 import { makePerson, signTex } from '../people/people.js';
+import { buildTrail, trailAt } from './trail.js';
 
 // Jasper's Valley: where the helicopter flies. The home landing pad is in the middle. Around it: a hospital with a
 // landing pad on the roof, Lookout Mountain with a pad on top, and Mirror Lake. Functions only; heli.js builds it the
@@ -118,8 +119,10 @@ function buildValley() {
     set.add(im); tri.push(im);
   }
   trees.forEach(t => { t.y = hillAt(t.x, t.z); });
+  // Lookout Trail, zigzagging up the face of the mountain that looks toward home (heli/trail.js)
+  const trail = buildTrail(MTN, mtn, rock, signTex);
 
-  return { set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
+  return { trail, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
 }
 
 // How high the rolling hills are at a spot (they're stretched half spheres)
@@ -141,6 +144,7 @@ function groundAt(V, x, z) {
     if (mr < MTN.top) { y = MTN.h; kind = 'pad'; place = 'mountain'; }
     else { const u = Math.pow(Math.max(0, (mr - MTN.r) / (MTN.top - MTN.r)), 1 / 0.75); y = Math.max(y, MTN.h * u); kind = 'hill'; }
   }
+  if (V.trail && mr >= MTN.top && mr < MTN.r + 8) { const tr = trailAt(V.trail, x, z); if (tr) { y = Math.max(tr.y, mr < MTN.r ? 0 : y); kind = 'trail'; place = tr.turn ? 'switchback' : 'trail'; } }
   if (Math.abs(x - HOSP.x) < HOSP.w / 2 && Math.abs(z - HOSP.z) < HOSP.d / 2) { y = HOSP.h; kind = 'pad'; place = 'hospital'; }
   if (Math.hypot(x - YARD.x, z - YARD.z) < YARD.r) { y = 0.05; kind = 'pad'; place = 'yard'; }
   if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 0.5) { y = 0.05; kind = 'water'; place = 'lake'; }
