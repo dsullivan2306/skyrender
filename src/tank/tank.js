@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { grass, groundSet, reduceMotion, scene } from '../world/setup.js';
 import { birdSet, cloudSet, puff } from '../scenery/sky.js';
+import { scrollers } from '../scenery/nature.js';
 import { season } from '../scenery/seasons.js';
 import { sfx } from '../audio/audio.js';
 import { S, c01, ease, lerpJ, rig, say, settled, sm } from '../game/state.js';
@@ -18,6 +19,9 @@ import { buildTankControls } from './controls.js';
 // gun only fires toward the dirt hill. Built the first time he picks the tank; nothing else in the toy changes.
 const C = { L: 0.5, R: 0.5, turn: 0, touched: false };
 const MZ = 1.75, GAUGE = 2.0, VMAX = 5.5, STEEP = 0.62, V0 = 32, G = 9.8;
+// When a tank turns, its tracks have to skid sideways over the ground, so it turns much more slowly than the two track
+// speeds alone would say. SLIP is how much of the turn it really gets.
+const SLIP = 0.25;
 const t = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, wL: 0, wR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, k: 0, hatchK: 0, snorK: 0, depth: 0,
   recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, t: 0, seen: {}, wet: false, still: 0, travelL: 0, travelR: 0, fired: 0, hits: 0 };
 let V = null, ui = null, range = null, puffs = null, shells = null, marks = null, flash = null;
@@ -74,12 +78,13 @@ function build() {
 }
 
 function tankReset() {
-  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false });
-  Object.assign(C, { L: 0.5, R: 0.5, turn: 0, touched: false });
+  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0 });
+  Object.assign(C, { L: 0.5, R: 0.5, sx: 0, sy: 0, turn: 0, touched: false });
   if (rig.tank) for (const tr of rig.tank.tracks) tr.phase = 0;
   if (shells) for (const s of shells) { s.live = false; s.m.visible = false; }
   if (range) for (const g of range.targets) { g.down = 0; g.upT = 0; g.board.rotation.x = 0; }
   if (marks) { marks.count = 0; marks.userData.next = 0; }
+  if (V && falls.length) standTrees();
 }
 
 // ---------- what's under the tank ----------
@@ -101,15 +106,16 @@ function drive(dt) {
   const slow = t.depth > 0.5 ? 0.5 : 1;
   t.vL += (cmdL * VMAX * slow - t.vL) * Math.min(1, dt * 1.6); t.vR += (cmdR * VMAX * slow - t.vR) * Math.min(1, dt * 1.6);   // heavy: it takes a moment to get going
   if (Math.abs(t.vL) < 0.01 && !cmdL) t.vL = 0; if (Math.abs(t.vR) < 0.01 && !cmdR) t.vR = 0;
-  const v = (t.vL + t.vR) / 2, spin = (t.vR - t.vL) / GAUGE * 0.85;         // a little slips sideways as it skids around
+  const crunch = t.crunch > 0 ? 0.45 : 1;                                     // pushing a tree over slows it down for a moment
+  const v = (t.vL + t.vR) / 2 * crunch, spin = (t.vR - t.vL) / GAUGE * SLIP;
   // look where it's going: too steep, trees, the hospital, the edge of the valley
   const c = center(), fx = Math.sin(t.yaw), fz = Math.cos(t.yaw), dir = Math.sign(v);
   let block = null;
   if (dir) {
     const nx = c.x + fx * v * dt, nz = c.z + fz * v * dt, px = nx + fx * dir * 2.2, pz = nz + fz * dir * 2.2;
     const here = under(nx, nz), ahead = under(px, pz);
-    if (ahead.kind === 'trees') block = 'trees';
-    else if (ahead.kind === 'building') block = 'hospital';
+    if (ahead.kind === 'trees') knock(px, pz, fx * dir, fz * dir);       // heavy enough to push a tree right over
+    if (ahead.kind === 'building') block = 'hospital';
     else if (ahead.kind === 'berm') block = 'berm';
     else if (ahead.y - here.y > STEEP * 2.2) block = 'steep';
     else if (Math.hypot(px, pz) > EDGE - 6) block = 'edge';
@@ -150,6 +156,33 @@ function print(x, z) {
   q4.setFromEuler(e3.set(0, t.yaw, 0)); marks.setMatrixAt(k, m4.compose(v3.set(x, under(x, z).y + 0.035, z), q4, s3)); marks.instanceMatrix.needsUpdate = true;
 }
 
+// ---------- trees: a tank is heavy enough to push a tree over. They fall the way it pushes, slowly at first ----------
+const falls = [], _q = new THREE.Quaternion(), _ax = new THREE.Vector3(), _m = new THREE.Matrix4(), _t1 = new THREE.Matrix4(), _s = new THREE.Vector3();
+function knock(x, z, fx, fz) {
+  let any = false;
+  for (const tr of V.trees) if (!tr.down && Math.abs(tr.x - x) < 2.6 && Math.abs(tr.z - z) < 2.6) { tr.down = true; falls.push({ tr, ax: fz, az: -fx, k: 0 }); any = true; }
+  for (const sc of scrollers) { const o = sc.obj; if (o.type === 'Group' && o.children.length >= 3 && !o.userData.down && Math.abs(o.position.x - x) < 2.6 && Math.abs(o.position.z - z) < 2.6) { o.userData.down = true; falls.push({ o, ax: fz, az: -fx, k: 0 }); any = true; } }
+  if (!any) return;
+  t.crunch = 0.6; sfx.crunch();
+  say(t.seen.tree ? 'Crunch!' : 'Crunch! A tank is so heavy it can push a tree right over', t.seen.tree ? 1.2 : 3.4); t.seen.tree = 1;
+}
+function tipTree(f, a) {
+  _ax.set(f.ax, 0, f.az).normalize(); _q.setFromAxisAngle(_ax, a);
+  if (f.o) { f.o.quaternion.copy(_q); return; }
+  const tr = f.tr;
+  V.tri.forEach((im, i) => {
+    _m.makeTranslation(tr.x, tr.y, tr.z).multiply(_t1.makeRotationFromQuaternion(_q)).multiply(_t1.makeTranslation(0, V.treeY[i] * tr.s, 0)).multiply(_t1.makeScale(tr.s, tr.s, tr.s));
+    im.setMatrixAt(V.trees.indexOf(tr), _m); im.instanceMatrix.needsUpdate = true;
+  });
+}
+function runFalls(dt) {
+  for (const f of falls) { if (f.k >= 1) { tipTree(f, 1.48); continue; } f.k = Math.min(1, f.k + dt * 0.9); tipTree(f, 1.48 * f.k * f.k); }
+}
+function standTrees() {                        // back home, the valley is just as it was
+  for (const f of falls) { tipTree(f, 0); if (f.o) f.o.userData.down = false; else f.tr.down = false; }
+  falls.length = 0;
+}
+
 // ---------- the turret, the laser and the gun ----------
 const bearing = (x, z) => { const c = center(); return Math.atan2(x - c.x, z - c.z); };
 const wrapA = a => ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -157,7 +190,7 @@ const rangeDist = () => { const c = center(); return Math.hypot(RANGE.x - c.x, R
 function aimTurret(dt) {
   const c = center();
   // a target close to where the turret points: the laser finds it, and the turret holds on it
-  let best = null; const near = rangeDist() < 45;          // the laser looks for targets only at the range
+  let best = null; const near = rangeDist() < 32;          // the laser looks for targets only at the range
   for (const g of range.targets) {
     if (g.down > 0.05) continue;
     const d = Math.hypot(g.x - c.x, g.z - c.z), off = Math.abs(wrapA(bearing(g.x, g.z) - t.aimW));
@@ -165,6 +198,7 @@ function aimTurret(dt) {
   }
   if (C.turn) { t.aimW += C.turn * 0.65 * dt; if (!t.seen.turret) { t.seen.turret = 1; } }
   else if (best) t.aimW += Math.max(-0.4 * dt, Math.min(0.4 * dt, wrapA(bearing(best.g.x, best.g.z) - t.aimW)));
+  t.aim = wrapA(t.aimW - t.yaw);                          // remember where the turret points, compared with the hull
   const was = t.lock; t.lock = best && best.off < 0.03 ? best : null;
   if (t.lock && (!was || was.g !== t.lock.g)) sfx.beep(false);
   // the computer works out how high to tip the gun: farther away, a little higher
@@ -177,7 +211,7 @@ function fire() {
   if (t.depth > 0.4) { say('Not under water! Drive out of the lake first', 2.4); return; }
   if (t.load > 0) { say('Wait, the loader is putting in the next practice round', 2.2); return; }
   const c = center(), d = rangeDist(), toward = bearing(RANGE.x, RANGE.z), off = wrapA(t.aimW - toward), wide = Math.atan2(24, d) + 0.06;
-  if (d > 45) { say('Tank crews only fire at the practice range. Drive over to the targets first', 3.4); return; }
+  if (d > 32) { say('Tank crews only fire at the practice range. Drive over to the targets first', 3.4); return; }
   if (c.x < BERM.x + 6) { say('Too close to the dirt hill! Back up first', 2.4); return; }
   if (Math.abs(off) > wide) { say('Only toward the dirt hill, where it\'s safe! Turn the turret ' + (off > 0 ? 'right' : 'left'), 3.2); return; }
   const s = shells.find(q => !q.live); if (!s) return;
@@ -265,7 +299,7 @@ function tankCaption() {
   if (t.home) return 'Back to the home pad';
   const v = (t.vL + t.vR) / 2, cmdL = C.L - 0.5, cmdR = C.R - 0.5, c = center();
   if (t.block === 'steep') return 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
-  if (t.block === 'trees') return 'Trees in the way. Back up and go around them';
+  if (t.crunch > 0) return 'Crunch! A tank is so heavy it can push a tree right over';
   if (t.block === 'hospital') return 'That\'s the hospital! Drive around it';
   if (t.block === 'berm') return 'That\'s the dirt hill that catches the rounds. Back up';
   if (t.block === 'edge') return 'That\'s the edge of the valley. Turn around to see home';
@@ -278,9 +312,9 @@ function tankCaption() {
   if (t.lock) return 'The gun stays on the target while the tank moves. A gyroscope helps it hold steady';
   if (cmdL * cmdR < 0 && Math.abs(cmdL) > 0.15 && Math.abs(cmdR) > 0.15) return 'One track forward, one back: it spins in place! Cars can\'t do that';
   if (Math.abs(v) < 0.2 && Math.abs(t.vL - t.vR) < 0.2) {
-    if (rangeDist() < 40) return 'The practice range! The red flag means nobody goes near the targets. Turn the turret to aim';
+    if (rangeDist() < 32) return 'The practice range! The red flag means nobody goes near the targets. Turn the turret to aim';
     if (S.on.thatch) return 'The commander rides with the hatch open, to see all around';
-    return 'Tank mode! Push both track levers up to drive';
+    return C.mode === 'levers' ? 'Two levers: push both up to drive. One faster turns the tank' : 'Tank mode! Push the drive stick to go. Watch the levers: each track has its own speed';
   }
   if (Math.abs(t.pitch) > 0.15) return t.pitch < 0 ? 'Climbing! The cleats on the tracks grip the hill' : 'Rolling down the hill, nice and slow';
   if (v < -0.3) return 'Backing up. Watch out behind!';
@@ -299,7 +333,9 @@ function runTank(dt, sdt, live) {
   const want = on() && !S.parkState ? 1 : 0, playing = on() && live;
   if (S.pending !== null && on() && !t.home && S.tankAway) goHome('pending');
   runHome(dt);
+  if (C.switched) { C.switched = false; say(C.mode === 'levers' ? 'Two levers, like older tanks: one for each track. They stay where you leave them' : 'The drive stick, like newer tanks: the computer runs each track for you', 3.6); }
   if (playing && !t.home) { ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
+  t.crunch = Math.max(0, t.crunch - sdt);
   if (on()) runShells(sdt);
   S.tankSpeed = on() ? (Math.abs(t.vL) + Math.abs(t.vR)) / 2 : 0;
   S.tankAway = on() && settled() && !S.parkState && (!!t.home || Math.hypot(t.x, t.z) > 0.05 || Math.abs(t.yaw) > 0.01 || Math.abs(t.vL) + Math.abs(t.vR) > 0.01 || shells.some(s => s.live));
@@ -314,6 +350,7 @@ function runTank(dt, sdt, live) {
     cloudSet.position.x = -gx * 0.3; cloudSet.position.z = -gz * 0.3; birdSet.position.x = -gx * 0.6; birdSet.position.z = -gz * 0.6;
     const c = center();
     runValley(V, dt, { x: c.x, z: c.z, wind: t.depth > 0.2 ? 0.7 : 0, place: t.depth > 0.2 ? 'lake' : null });
+    runFalls(sdt);
     t.still = 0;
   } else if (t.still !== 1) { t.still = 1; stillTrees(); }
   runPuffs(dt);
@@ -323,7 +360,7 @@ function runTank(dt, sdt, live) {
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('thome', b => { b.hidden = Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01; });
-    set('fire', b => { b.hidden = rangeDist() > 45 || t.depth > 0.4; });
+    set('fire', b => { b.hidden = rangeDist() > 32 || t.depth > 0.4; });
   }
 }
 // after the rig is posed: the turret turns, the gun tips and recoils, the hatch and the snorkel
@@ -366,7 +403,7 @@ function tankView() {
     lean: up && t.lock ? 0.12 : 0, lx: t.lock ? t.lock.g.x - t.x : 0, lz: t.lock ? t.lock.g.z - t.z : 0 };
 }
 
-window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; },
+window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
   place: (x, z, yaw = 0) => { t.x = x; t.z = z - MZ; t.yaw = yaw; t.aimW = yaw; t.vL = t.vR = 0; t.block = null; }, aim: a => { t.aimW = a; t.aim = wrapA(a - t.yaw); }, under: (x, z) => V ? under(x, z) : null, rig: rig.tank };
 
 export { placeTank, runTank, tankAct, tankCaption, tankPose, tankReset, tankView };

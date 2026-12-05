@@ -5,7 +5,7 @@
 // and that other modes wait for it to come home.
 export default async ({ page, step, shot, act, click }) => {
   const cap = () => page.$eval('#step', e => e.textContent);
-  const T = () => page.evaluate(() => { const g = window.__tank, t = g.t; return { x: t.x, z: t.z, y: t.y, yaw: t.yaw, pitch: t.pitch, vL: t.vL, vR: t.vR, aimW: t.aimW, aim: t.aim, elev: t.elev, lock: t.lock && { d: t.lock.d, i: t.lock.g.i }, depth: t.depth, snorK: t.snorK, hatchK: t.hatchK, block: t.block, load: t.load, fired: t.fired, hits: t.hits, home: t.home, C: { ...g.C }, shells: g.shells, marks: g.marks, targets: g.targets }; });
+  const T = () => page.evaluate(() => { const g = window.__tank, t = g.t; return { x: t.x, z: t.z, y: t.y, yaw: t.yaw, pitch: t.pitch, vL: t.vL, vR: t.vR, aimW: t.aimW, aim: t.aim, elev: t.elev, lock: t.lock && { d: t.lock.d, i: t.lock.g.i }, depth: t.depth, snorK: t.snorK, hatchK: t.hatchK, block: t.block, load: t.load, fired: t.fired, hits: t.hits, home: t.home, C: { ...g.C }, shells: g.shells, marks: g.marks, fallen: g.fallen, targets: g.targets }; });
   const must = (ok, why, v) => { if (!ok) throw new Error(why + ' ' + JSON.stringify(v)); };
   const until = async (ok, why, max = 1200, by = 5) => { for (let i = 0; i < max; i += by) { const v = await T(); if (ok(v)) return v; await step(by); } throw new Error(why + ' ' + JSON.stringify(await T()) + ' ' + await cap()); };
   const shown = label => page.evaluate(l => [...document.querySelectorAll('#acts button')].some(b => b.textContent === l && !b.hidden && b.offsetParent), label);
@@ -23,20 +23,38 @@ export default async ({ page, step, shot, act, click }) => {
   const hold = async (name, n) => { const b = await page.getByRole('button', { name, exact: true }).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await step(n); await page.mouse.up(); await rest(); };
   const place = (x, z, yaw = 0) => page.evaluate(([x, z, yaw]) => window.__tank.place(x, z, yaw), [x, z, yaw]);
 
+  // the drive stick: it springs back to the middle when let go
+  const stick = async (sx, sy) => { const b = await (await page.$('#tankc [data-drive]')).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, r = b.width / 2 - 22; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + sx * r, y - sy * r, { steps: 3 }); };
+  const letGo = async () => { await page.mouse.up(); await rest(); };
+
   // the change: tracks feed out around the wheels, the turret rises, the gun stretches out
   await step(20); await click(8); await step(70); await shot('tank-1'); await step(75); await shot('tank-2'); await step(260); await rest(); await step(10); await shot('tank-3');
   let v = await T(), c;
-  must(await page.$eval('#tankc', e => !e.hidden), 'the track levers show', {});
-  must(v.x === 0 && v.z === 0 && v.vL === 0, 'parked on the pad', v);
-  c = await cap(); must(c.includes('track levers'), 'tells him how to drive', c);
+  must(await page.$eval('#tankc', e => !e.hidden), 'the controls show', {});
+  must(v.x === 0 && v.z === 0 && v.vL === 0 && v.C.mode === 'stick', 'parked on the pad, drive stick ready', v);
+  c = await cap(); must(c.includes('drive stick'), 'tells him how to drive', c);
 
-  // both levers up: straight ahead
-  await both(1, 1); v = await until(q => q.vL > 5, 'gets going'); must(Math.abs(v.yaw) < 0.01 && v.z > 1, 'straight ahead', v);
+  // stick forward: straight ahead, and both levers move up by themselves
+  await stick(0, 1); v = await until(q => q.vL > 5, 'gets going'); must(Math.abs(v.yaw) < 0.01 && v.z > 1 && v.C.L === 1 && v.C.R === 1, 'straight ahead, both tracks full', v);
   await step(60); await shot('tank-drive'); v = await T(); must(v.marks > 10, 'the tracks leave prints', v);
-  // one faster: it turns toward the slower side
-  await lever('R', 0.75); await step(50); v = await T(); must(v.yaw < -0.3, 'left track faster turns it right', v); c = await cap(); must(c.includes('turns right'), 'says why', c);
-  // one up, one down: it spins in place
-  await both(1, 0); const at = await T(); await step(60); v = await T(); must(v.yaw < at.yaw - 1 && Math.hypot(v.x - at.x, v.z - at.z) < 1.5, 'spins in place', { at, v }); c = await cap(); must(c.includes('spins in place'), 'says so', c); await shot('tank-spin');
+  // a little to the right: the left track runs faster, and it turns right, gently
+  await page.mouse.move(...await page.evaluate(() => { const r = document.querySelector('#tankc [data-drive]').getBoundingClientRect(), R = r.width / 2 - 22; return [r.left + r.width / 2 + 0.5 * R, r.top + r.height / 2 - R]; }), { steps: 2 });
+  const y0 = (await T()).yaw; await step(60); v = await T(); must(v.C.L > v.C.R && v.yaw < y0 - 0.2 && v.yaw > y0 - 1.2, 'left track faster turns it right, not too fast', { y0, v }); c = await cap(); must(c.includes('turns right'), 'says why', c);
+  await letGo(); v = await until(q => Math.abs(q.vL) + Math.abs(q.vR) < 0.05, 'lets go and it stops'); must(v.C.L === 0.5 && v.C.R === 0.5, 'the stick springs back to stop', v);
+  // stick all the way to the side: one track forward, one back, and it spins in place, slowly, because the tracks skid
+  let at = await T(); await stick(1, 0); await step(40); v = await T(); must(v.yaw < at.yaw - 0.8 && v.yaw > at.yaw - 2.5 && Math.hypot(v.x - at.x, v.z - at.z) < 1.5, 'spins in place', { at, v }); c = await cap(); must(c.includes('spins in place'), 'says so', c); await shot('tank-spin'); await letGo(); await step(60);
+
+  // a tree in the way: it pushes it over
+  const tr = await page.evaluate(() => { for (let i = 0; i < 190; i++) { const q = window.__tank.tree(i); if (q && Math.hypot(q.x, q.z) < 70 && Math.abs(q.z) > 10) return { ...q, i }; } return null; });
+  must(tr, 'a tree to try', tr);
+  await place(tr.x - 9, tr.z, Math.PI / 2); await stick(0, 0.6); v = await until(q => q.fallen > 0, 'pushes the tree over', 900); c = await cap(); must(c.includes('push a tree'), 'says why it can', c);
+  await step(40); await letGo(); await step(30); await shot('tank-tree'); must(await page.evaluate(i => window.__tank.tree(i).down, tr.i), 'that tree is down', tr);
+
+  // two levers, the old way: they stay where they're left
+  await act('Two levers'); await rest(); await step(5); v = await T(); must(v.C.mode === 'levers' && v.C.L === 0.5, 'switches to two levers', v); must(await page.$eval('#tankc [data-drive]', e => e.hidden), 'the stick is put away', {});
+  await place(0, 20, 0); await both(1, 1); v = await until(q => q.vL > 5, 'both levers up: gets going'); must(Math.abs(v.yaw) < 0.01, 'straight', v);
+  await lever('R', 0.75); await step(50); v = await T(); must(v.yaw < -0.1, 'left lever higher turns it right', v);
+  await both(1, 0); at = await T(); await step(60); v = await T(); must(v.yaw < at.yaw - 0.5 && Math.hypot(v.x - at.x, v.z - at.z) < 3, 'one up, one down spins it', { at, v });
   await page.getByRole('button', { name: 'Stop', exact: true }).click(); await rest(); v = await until(q => Math.abs(q.vL) + Math.abs(q.vR) < 0.05, 'Stop stops both tracks'); must(v.C.L === 0.5 && v.C.R === 0.5, 'both levers in the notch', v);
 
   // too steep: Lookout Mountain's top
@@ -50,7 +68,7 @@ export default async ({ page, step, shot, act, click }) => {
   v = await until(q => q.depth === 0 && q.z < -75, 'drives out the other side', 1600); await step(80); v = await T(); must(v.snorK < 0.1, 'snorkel back down', v); await both(0.5, 0.5); await step(30);
 
   // the practice range
-  await place(-10, -2, -Math.PI / 2); await step(30); c = await cap(); must(c.includes('red flag'), 'the range has a red flag', c); await shot('tank-range');
+  await place(-14, -2, -Math.PI / 2); await step(30); c = await cap(); must(c.includes('red flag'), 'the range has a red flag', c); await shot('tank-range');
   await page.evaluate(() => window.__tank.aim(Math.PI / 2)); await step(2); await act('Fire!'); await rest(); await step(5); v = await T(); must(v.fired === 0, 'never fires away from the dirt hill', v); c = await cap(); must(c.includes('safe'), 'says why', c);
   await page.evaluate(() => window.__tank.aim(-Math.PI / 2)); await step(2);
   await hold('Turret right', 4); v = await until(q => q.lock, 'the laser finds a target', 400);

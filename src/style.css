@@ -92,8 +92,8 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 /* The helicopter's controls: blades and lift levers on the left, stick and pedals on the right */
 #heli, #tankc { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #heli[hidden], #tankc[hidden] { display: none; }
-.tank-col { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-.tank-col .pedals { flex-direction: column; }
+.tank-right { flex-direction: column; align-items: flex-end; gap: 8px; }
+.tank-col { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 250px; }
 .heli-side { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
 .heli-right { flex-direction: column; align-items: center; gap: 8px; }
 .lever { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 72px; padding: 7px 0 8px; border-radius: 20px; background: var(--bar-bg); }
@@ -101,6 +101,8 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 .lever-name { font-size: .9rem; font-weight: 600; }
 .lever-track { position: relative; width: 52px; height: 150px; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: 26px; background: var(--btn-bg); cursor: pointer; touch-action: none; }
 .lever-knob { position: absolute; left: 3px; right: 3px; height: 40px; border-radius: 20px; background: var(--accent); pointer-events: none; }
+#tankc .lever { width: 84px; } #tankc .lever-name { white-space: nowrap; font-size: .85rem; }
+.lever-track.auto { cursor: default; border-style: dashed; }      /* with the drive stick, the levers move by themselves */
 .lever-notch { position: absolute; left: 8px; right: 8px; height: 2px; background: var(--muted); }
 .stick { position: relative; width: 132px; height: 132px; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--bar-bg); cursor: grab; touch-action: none; }
 .stick-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); pointer-events: none; }

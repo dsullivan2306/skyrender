@@ -122,6 +122,7 @@ const sfx = {
   cannon: () => play(t => { noise(t, 1.4, 220, 0.38, 'lowpass'); tone(55, t, 0.9, 'sine', 0.2, 32); noise(t, 0.12, 1500, 0.1); }),
   targetHit: () => play(t => { noise(t, 0.08, 900, 0.12); tone(240, t, 0.12, 'triangle', 0.06, 150); }),
   loaded: () => play(t => { tone(320, t, 0.08, 'square', 0.035, 180); noise(t, 0.06, 2200, 0.05, 'highpass'); tone(260, t + 0.18, 0.1, 'square', 0.035, 150); }),
+  crunch: () => play(t => { noise(t, 0.35, 500, 0.14, 'lowpass'); noise(t + 0.25, 0.9, 1400, 0.05, 'bandpass'); tone(90, t + 0.9, 0.3, 'sine', 0.08, 50); }),   // a tree cracks, swishes down, thumps
   splash: () => play(t => { noise(t, 0.9, 900, 0.12, 'bandpass'); noise(t + 0.1, 0.7, 2600, 0.05, 'highpass'); }),
   deluge: () => play(t => { noise(t, 6, 900, 0.05, 'bandpass'); noise(t, 6, 2600, 0.02, 'highpass'); }),
   beep: hi => play(t => tone(hi ? 1046 : 784, t, hi ? 0.4 : 0.12, 'sine', 0.07)),
