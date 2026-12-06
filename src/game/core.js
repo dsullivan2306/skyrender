@@ -257,12 +257,16 @@ function resize() {
   renderer.setSize(w, h, false);
   renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
   camera.aspect = w / h; camera.fov = w < h ? 54 : 36;
-  // Lift the model clear of the control bar at the bottom of the screen
+  // Lift the model clear of the mode buttons at the bottom of the screen (and tell the page how tall they are)
   const bar = document.querySelector('.bar');
+  if (bar) document.documentElement.style.setProperty('--bar', bar.offsetHeight + 'px');
   camera.setViewOffset(w, h, 0, Math.round((bar ? bar.offsetHeight : 0) * 0.3), w, h);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+// on a narrow phone the buttons on the right sit just below the caption card, however tall the caption is
+const voiceEl = document.querySelector('.voice');
+function voiceSize() { if (voiceEl && innerWidth <= 560) document.documentElement.style.setProperty('--voice', voiceEl.offsetHeight + 'px'); }
 
 buildPuffs();                 // the steam puff pool (game/puffs.js), built here as always
 
@@ -487,7 +491,7 @@ function frame() {
   }
   runWonder();                                    // I wonder: a question about where it is, and a clue (game/wonder.js)
   const text = caption();
-  if (stepLabel.textContent !== text) { stepLabel.textContent = text; if (!settled() && S.pending === null) sfx.click(); }
+  if (stepLabel.textContent !== text) { stepLabel.textContent = text; voiceSize(); if (!settled() && S.pending === null) sfx.click(); }
 
   const goal3 = _goal3.copy(center), mvr = linked.marsView(), rk = mvr.on ? sm(mvr.rk) : 0;   // on Mars, lean toward the rover while it works
   if (rk > 0) { goal3.x += (mvr.rx - goal3.x) * rk * mvr.follow; goal3.z += (mvr.rz - goal3.z) * rk * mvr.follow; }

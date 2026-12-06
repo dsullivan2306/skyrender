@@ -8,7 +8,7 @@ const TURN = 0.6;          // how much the stick can slow one track and speed up
 function buildTankControls(C) {
   C.mode = C.mode || 'stick'; C.sx = C.sx || 0; C.sy = C.sy || 0;
   const root = document.createElement('div'); root.id = 'tankc'; root.hidden = true; root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Tank controls');
-  const left = document.createElement('div'), right = document.createElement('div'); left.className = 'heli-side'; right.className = 'heli-side tank-right'; root.append(left, right);
+  const left = document.createElement('div'), right = document.createElement('div'); left.className = 'heli-side'; right.className = 'heli-side'; root.append(left, right);
 
   const lever = (key, label, hint) => {
     const w = document.createElement('div'); w.className = 'lever';
@@ -54,8 +54,9 @@ function buildTankControls(C) {
   stop.addEventListener('click', () => { C.L = C.R = 0.5; C.sx = C.sy = 0; C.touched = true; });
   const way = document.createElement('button'); way.type = 'button'; way.className = 'pedal'; way.textContent = 'Two levers'; way.setAttribute('aria-pressed', 'false');
   way.addEventListener('click', () => { C.mode = C.mode === 'stick' ? 'levers' : 'stick'; C.L = C.R = 0.5; C.sx = C.sy = 0; C.switched = true; });
-  const col = document.createElement('div'); col.className = 'tank-col'; col.append(turret, stop, way);
-  right.append(col, stick);
+  // Stop and Two levers sit by the levers they work; the turret buttons sit by the stick
+  const col = document.createElement('div'); col.className = 'tank-col'; col.append(stop, way); left.append(col);
+  right.append(turret, stick);
 
   // on a keyboard: the arrows are the drive stick. With two levers, W and S work the left track and I and K the
   // right one, and the arrows push both together. Q and E turn the turret.
@@ -84,9 +85,10 @@ function buildTankControls(C) {
   const bar = document.querySelector('.bar');
   let shown = '';
   const draw = (show, info) => {
-    if (root.hidden === show) { root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.turn = 0; C.sx = C.sy = 0; } }
+    if (root.hidden === show) { root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.turn = 0; C.sx = C.sy = 0; document.documentElement.style.setProperty('--dock', '0px'); } }
     if (!show) return;
     const h = bar.offsetHeight + 'px'; if (root.style.bottom !== h) { root.style.bottom = h; document.documentElement.style.setProperty('--bar', h); }
+    const d = root.offsetHeight + 'px'; if (document.documentElement.style.getPropertyValue('--dock') !== d) document.documentElement.style.setProperty('--dock', d);   // the buttons on the right stop above the controls
     if (shown !== C.mode) { shown = C.mode; const sticky = C.mode === 'stick'; stick.hidden = !sticky; way.setAttribute('aria-pressed', String(!sticky)); for (const l of [L, R]) { l.track.classList.toggle('auto', sticky); l.track.tabIndex = sticky ? -1 : 0; } }
     L.draw(info.L); R.draw(info.R);
     sknob.style.transform = `translate(calc(-50% + ${(C.sx * (stick.clientWidth / 2 - 22)).toFixed(1)}px), calc(-50% + ${(-C.sy * (stick.clientWidth / 2 - 22)).toFixed(1)}px))`;

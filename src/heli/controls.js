@@ -62,9 +62,10 @@ function buildControls(C) {
   document.body.append(root);
   const bar = document.querySelector('.bar');
   const draw = (show, info) => {
-    if (root.hidden === show) { root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.sx = C.sy = C.pedal = 0; sid = null; } }
+    if (root.hidden === show) { root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.sx = C.sy = C.pedal = 0; sid = null; document.documentElement.style.setProperty('--dock', '0px'); } }
     if (!show) return;
     const h = bar.offsetHeight + 'px'; if (root.style.bottom !== h) { root.style.bottom = h; document.documentElement.style.setProperty('--bar', h); }
+    const d = root.offsetHeight + 'px'; if (document.documentElement.style.getPropertyValue('--dock') !== d) document.documentElement.style.setProperty('--dock', d);   // the buttons on the right stop above the controls
     blades.draw(info.blades); lift.draw(info.lift);
     knob.style.transform = `translate(calc(-50% + ${(C.sx * (stick.clientWidth / 2 - 22)).toFixed(1)}px), calc(-50% + ${(-C.sy * (stick.clientWidth / 2 - 22)).toFixed(1)}px))`;
   };

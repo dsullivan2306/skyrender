@@ -15,7 +15,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 function buildIdeas(cameTrue = IDEAS) {
-  const name = document.querySelector('.bar .name');
+  const name = document.querySelector('.voice .name');
   if (!name) return;
   // ideas that came true leave the "sent" list by themselves (matched on his exact words)
   let mine = (load(KEY) || []).filter(w => !cameTrue.some(c => same(c.words, w.words)));
