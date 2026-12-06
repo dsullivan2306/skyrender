@@ -4,6 +4,7 @@ import { hillMat, pineMat, scrollers } from '../scenery/nature.js';
 import { season } from '../scenery/seasons.js';
 import { makePerson, signTex } from '../people/people.js';
 import { buildTrail, trailAt } from './trail.js';
+import { buildCreek, creekAt, runCreek } from './creek.js';
 
 // Jasper's Valley: where the helicopter flies. The home landing pad is in the middle. Around it: a hospital with a
 // landing pad on the roof, Lookout Mountain with a pad on top, and Mirror Lake. Functions only; heli.js builds it the
@@ -121,8 +122,10 @@ function buildValley() {
   trees.forEach(t => { t.y = hillAt(t.x, t.z); });
   // Lookout Trail, zigzagging up the face of the mountain that looks toward home (heli/trail.js)
   const trail = buildTrail(MTN, mtn, rock, signTex);
+  // Snowmelt Creek, the bridge spot and the deer meadow (heli/creek.js)
+  const creek = buildCreek({ set, trees, tri }, signTex);
 
-  return { trail, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
+  return { trail, creek, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
 }
 
 // How high the rolling hills are at a spot (they're stretched half spheres)
@@ -148,8 +151,10 @@ function groundAt(V, x, z) {
   if (Math.abs(x - HOSP.x) < HOSP.w / 2 && Math.abs(z - HOSP.z) < HOSP.d / 2) { y = HOSP.h; kind = 'pad'; place = 'hospital'; }
   if (Math.hypot(x - YARD.x, z - YARD.z) < YARD.r) { y = 0.05; kind = 'pad'; place = 'yard'; }
   if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 0.5) { y = 0.05; kind = 'water'; place = 'lake'; }
+  const ck = V.creek && creekAt(V.creek, x, z);
+  if (ck) { y = ck.y; kind = ck.kind === 'river' ? 'water' : 'bridge'; place = ck.kind === 'river' ? 'creek' : 'bridge'; }
   if (kind === 'grass' || kind === 'hill') {
-    for (const t of V.trees) if (!t.down && Math.abs(t.x - x) < 2.6 && Math.abs(t.z - z) < 2.6) { y = Math.max(y, t.y + 3.7 * t.s); kind = 'trees'; }
+    for (const t of V.trees) if (!t.down && !t.gone && Math.abs(t.x - x) < 2.6 && Math.abs(t.z - z) < 2.6) { y = Math.max(y, t.y + 3.7 * t.s); kind = 'trees'; }
     for (const s of scrollers) { const o = s.obj; if (o.type === 'Group' && o.children.length >= 3 && !o.userData.down && Math.abs(o.position.x - x) < 2.6 && Math.abs(o.position.z - z) < 2.6) { y = Math.max(y, 3.7 * o.scale.y); kind = 'trees'; } }
   }
   return { y, kind, place };
@@ -158,6 +163,7 @@ function groundAt(V, x, z) {
 // Every frame: the windsock, waving people, ducks paddling away from the wind, rings on the water, swaying trees
 function runValley(V, dt, o) {
   V.clock += dt;
+  if (V.creek) runCreek(V.creek, dt, o.tank || null);
   V.snow.visible = season === 'Winter' || season === 'Spring';
   V.sock.rotation.y = 0.6 + Math.sin(V.clock * 0.7) * 0.25 + (o.wind > 0.05 && o.place === 'mountain' ? 0.4 * Math.sin(V.clock * 9) : 0); V.sock.rotation.x = 0.15 + Math.sin(V.clock * 2.1) * 0.08;
   const wave = (p, near, ph) => { p.userData.arms[1].rotation.x = near ? -2.7 + Math.sin(V.clock * 7 + ph) * 0.3 : 0; };

@@ -10,6 +10,7 @@ import { EDGE, HOSP, LAKE, MTN, groundAt, hillAt, runValley, stillTrees } from '
 import { useValley } from '../heli/heli.js';
 import { buildTankControls } from './controls.js';
 import { hidePlaces, namePlace, runPlaces } from '../heli/places.js';
+import { buildBridge, closePlan, describe, NEED, planCard, SITE, why, worse } from '../heli/creek.js';
 
 // Jasper's idea: "Jasper said he would like a new tank". Skyrender becomes a tank and drives around Jasper's Valley,
 // the helicopter's valley. A real tank has no steering wheel: each track has its own lever, so it turns by running one
@@ -80,7 +81,8 @@ function build() {
 
 function tankReset() {
   hidePlaces();
-  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0, auto: null });
+  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0, auto: null, test: null });
+  closePlan();
   Object.assign(C, { L: 0.5, R: 0.5, sx: 0, sy: 0, turn: 0, touched: false });
   if (rig.tank) for (const tr of rig.tank.tracks) tr.phase = 0;
   if (shells) for (const s of shells) { s.live = false; s.m.visible = false; }
@@ -93,6 +95,7 @@ function tankReset() {
 const lakeDepth = (x, z) => Math.min(3.4, Math.max(0, (LAKE.r + 0.5 - Math.hypot(x - LAKE.x, z - LAKE.z)) * 0.5));
 function under(x, z) {
   const g = groundAt(V, x, z);
+  if (g.place === 'creek') return { y: 0.05, kind: 'river' };
   if (g.kind === 'water') return { y: 0.05 - lakeDepth(x, z), kind: 'water' };
   if (g.place === 'hospital') return { y: g.y, kind: 'building' };
   if (g.kind === 'trees') return { y: hillAt(x, z), kind: 'trees' };
@@ -105,17 +108,41 @@ const center = () => ({ x: t.x, z: t.z + MZ });
 // ---------- Lookout Trail: the driver follows the bends by itself, and the stick and levers show what it does ----------
 const near = (P, r) => { const c = center(); return Math.hypot(c.x - P.x, c.z - P.z) < r; };
 function trailIndex() { const c = center(), P = V.trail.pts; let bi = 0, bd = 1e9; P.forEach((p, i) => { const d = Math.hypot(p.x - c.x, p.z - c.z); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; }
-function startTrail(dir) { const n = trailIndex(); t.auto = { dir, i: n.i }; C.touched = false; C.sx = C.sy = 0; }
+function startTrail(dir) { const n = trailIndex(); drivePath(V.trail.pts, { dir, i: n.i, end: dir > 0 ? 'The top of Lookout Mountain! What a view' : 'Back at the bottom of Lookout Trail' }); }
+// the driver follows a path of points by itself (a: i, dir, back for reversing, speed, end = what to say at the end)
+function drivePath(pts, a) { t.auto = { i: 0, dir: 1, speed: 0.7, ...a, pts }; C.touched = false; C.sx = C.sy = 0; }
 function followTrail() {
-  const P = V.trail.pts, a = t.auto, c = center();
-  if (C.touched) { t.auto = null; C.sx = C.sy = 0; return; }                    // he took the controls back
-  while (a.i >= 0 && a.i < P.length && Math.hypot(P[a.i].x - c.x, P[a.i].z - c.z) < 2.4) a.i += a.dir;
-  if (a.i < 0 || a.i >= P.length) { t.auto = null; C.sx = C.sy = 0; C.L = C.R = 0.5; say(a.dir > 0 ? 'The top of Lookout Mountain! What a view' : 'Back at the bottom of Lookout Trail', 3); return; }
-  const err = wrapA(Math.atan2(P[a.i].x - c.x, P[a.i].z - c.z) - t.yaw);
-  if (Math.abs(err) > 0.55) { C.sy = 0; C.sx = err > 0 ? -1 : 1; }              // a sharp bend: spin around on the spot
-  else { C.sy = 0.7; C.sx = Math.max(-1, Math.min(1, -err * 2.4)); }
+  const a = t.auto, P = a.pts, c = center(), reach = a.back ? 1.2 : 2.4;
+  if (C.touched) { t.auto = null; C.sx = C.sy = 0; if (t.test) t.test = null; return; }   // he took the controls back
+  while (a.i >= 0 && a.i < P.length && Math.hypot(P[a.i].x - c.x, P[a.i].z - c.z) < reach) a.i += a.dir;
+  if (a.i < 0 || a.i >= P.length) { t.auto = null; C.sx = C.sy = 0; C.L = C.R = 0.5; if (a.end) say(a.end, 3); if (a.done) a.done(); return; }
+  const err = wrapA(Math.atan2(P[a.i].x - c.x, P[a.i].z - c.z) - t.yaw - (a.back ? Math.PI : 0));
+  if (!a.back && Math.abs(err) > 0.55) { C.sy = 0; C.sx = err > 0 ? -1 : 1; }  // a sharp bend: spin around on the spot
+  else { C.sy = a.back ? -0.6 : a.speed; C.sx = Math.max(-1, Math.min(1, -err * 2.4)); }
   if (C.mode === 'levers') { C.L = 0.5 + 0.5 * Math.max(-1, Math.min(1, C.sy + C.sx * 0.6)); C.R = 0.5 + 0.5 * Math.max(-1, Math.min(1, C.sy - C.sx * 0.6)); }
   C.touched = false;
+}
+
+// ---------- the bridge: built from his plan, then tested by driving across slowly ----------
+function startBridge(plan) {
+  const c = center(), s = c.z < SITE.z ? -1 : 1;               // which bank the tank is on
+  const from = { x: SITE.x, z: SITE.z + s * 10 }, to = { x: SITE.x, z: SITE.z - s * 11.5 };
+  buildBridge(V.creek, plan); sfx.hydraulic();
+  t.test = { phase: 'build', plan, from, to };
+  drivePath([{ x: from.x, z: from.z + s * 2.5 }, from, { x: from.x, z: from.z - s * 0.8 }], {});   // line up with the bridge
+  say('The bridge goes up, piece by piece', 3);
+}
+function runTest() {
+  const T = t.test, CK = V && V.creek; if (!T || !CK.bridge) return;
+  if (T.phase === 'build' && CK.bridge.done && !t.auto) {
+    T.phase = 'go'; say('Engineers test a new bridge with something heavy. Here goes the tank, slowly!', 4);
+    drivePath([T.to], { speed: 0.35, done: () => { CK.notebook.push(describe(T.plan) + ': it held!'); say('It holds! ' + why(T.plan, true) + ' The tank is across', 4.5); sfx.ding(); t.test = null; } });
+  }
+  if (T.phase === 'go' && CK.bridge.S < NEED && CK.sag > 0.33) {
+    T.phase = 'back'; sfx.creak(); CK.notebook.push(describe(T.plan) + ': it sagged too much.');
+    say('Creak! It\'s sagging too much, so the driver backs off. ' + why(T.plan, false) + ' Change the plan and try again', 6);
+    drivePath([T.from], { back: true, done: () => { t.test = null; } });
+  }
 }
 
 // ---------- driving: each track has its own speed ----------
@@ -134,7 +161,9 @@ function drive(dt) {
     const nx = c.x + fx * v * dt, nz = c.z + fz * v * dt, px = nx + fx * dir * 2.2, pz = nz + fz * dir * 2.2;
     const here = under(nx, nz), ahead = under(px, pz);
     if (ahead.kind === 'trees') knock(px, pz, fx * dir, fz * dir);       // heavy enough to push a tree right over
-    if (ahead.kind === 'building') block = 'hospital';
+    if (ahead.kind === 'river') block = 'river';
+    else if (ahead.kind === 'bridge' && worse(V.creek, c.z, nz) && V.creek.sag > 0.33) block = 'sag';
+    else if (ahead.kind === 'building') block = 'hospital';
     else if (ahead.kind === 'berm') block = 'berm';
     else if (ahead.y - here.y > STEEP * 2.2) block = 'steep';
     else if (here.y - ahead.y > STEEP * 2.6) block = 'drop';
@@ -183,7 +212,7 @@ function print(x, z) {
 const falls = [], _q = new THREE.Quaternion(), _ax = new THREE.Vector3(), _m = new THREE.Matrix4(), _t1 = new THREE.Matrix4(), _s = new THREE.Vector3();
 function knock(x, z, fx, fz) {
   let any = false;
-  for (const tr of V.trees) if (!tr.down && Math.abs(tr.x - x) < 2.6 && Math.abs(tr.z - z) < 2.6) { tr.down = true; falls.push({ tr, ax: fz, az: -fx, k: 0 }); any = true; }
+  for (const tr of V.trees) if (!tr.down && !tr.gone && Math.abs(tr.x - x) < 2.6 && Math.abs(tr.z - z) < 2.6) { tr.down = true; falls.push({ tr, ax: fz, az: -fx, k: 0 }); any = true; }
   for (const sc of scrollers) { const o = sc.obj; if (o.type === 'Group' && o.children.length >= 3 && !o.userData.down && Math.abs(o.position.x - x) < 2.6 && Math.abs(o.position.z - z) < 2.6) { o.userData.down = true; falls.push({ o, ax: fz, az: -fx, k: 0 }); any = true; } }
   if (!any) return;
   t.crunch = 0.6; sfx.crunch();
@@ -312,6 +341,7 @@ function tankAct(id) {
   if (!driving()) return;
   if (id === 'fire') fire();
   if (id === 'name') namePlace();
+  if (id === 'bridge') { if (!t.test) planCard(V.creek, startBridge); }
   if (id === 'trail' && V.trail) { const top = near(MTN, MTN.top + 1); startTrail(top ? -1 : 1); say(top ? 'Down Lookout Trail, nice and slow' : 'Up Lookout Trail! Watch how the driver steers', 2.6); }
   if (id === 'thome') { if (Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01) say('We are home!', 1.6); else goHome('button'); }
   if (id === 'thatch') {
@@ -328,12 +358,18 @@ function tankCaption() {
   const v = (t.vL + t.vR) / 2, cmdL = C.L - 0.5, cmdR = C.R - 0.5, c = center();
   if (t.block === 'steep') return near(MTN, 30) ? 'Too steep! Tanks climb about as steep as a playground slide. Lookout Trail starts on the side facing home' : 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
   if (t.block === 'drop') return 'Too steep to go down! Stay on the trail';
+  if (t.block === 'river') return 'Snowmelt Creek is too deep and fast to drive through. Find the bridge spot, by the stone blocks';
+  if (t.block === 'sag') return 'It\'s sagging! Back up';
+  if (t.test) return t.test.phase === 'build' ? 'Building the bridge, piece by piece' : t.test.phase === 'back' ? 'Backing off the bridge, nice and slow' : 'Testing the bridge: slowly does it';
   if (t.crunch > 0) return 'Crunch! A tank is so heavy it can push a tree right over';
   if (t.block === 'hospital') return 'That\'s the hospital! Drive around it';
   if (t.block === 'berm') return 'That\'s the dirt hill that catches the rounds. Back up';
   if (t.block === 'edge') return 'That\'s the edge of the valley. Turn around to see home';
   if (t.block === 'snorkel') return 'Wait at the edge while the snorkel goes up';
   const tk = under(c.x, c.z);
+  if (tk.kind === 'bridge' && V.creek.bridge) return 'Across Snowmelt Creek, on the bridge you planned';
+  if (Math.hypot(c.x - 100, c.z - 64) < 20) return 'Deer! They lift their heads and turn their big ears to listen';
+  if (Math.abs(c.x - SITE.x) < 9 && Math.abs(c.z - SITE.z) < 16 && Math.abs(v) < 0.2) return V.creek.bridge ? 'The bridge you planned. Drive across, or change the plan' : 'The bridge spot! What could hold up a heavy tank? Tap Plan a bridge';
   if (tk.kind === 'pad' && near(MTN, MTN.top)) return 'The view from the top! Home, Jasper Hospital and Mirror Lake, all at once. The brass disk tells mapmakers how high it is';
   if (tk.kind === 'trail') return t.auto ? 'Watch the levers: the driver keeps one track a little slower to follow the curve' : 'Lookout Trail winds around the mountain, climbing a little at a time, so it\'s never too steep';
   if (V.trail && Math.hypot(c.x - V.trail.pts[0].x, c.z - V.trail.pts[0].z) < 12 && Math.abs(v) < 0.2) return 'Lookout Trail starts here. Tap Up the trail, or drive it yourself';
@@ -367,7 +403,7 @@ function runTank(dt, sdt, live) {
   if (S.pending !== null && on() && !t.home && S.tankAway) goHome('pending');
   runHome(dt);
   if (C.switched) { C.switched = false; say(C.mode === 'levers' ? 'Two levers, like older tanks: one for each track. They stay where you leave them' : 'The drive stick, like newer tanks: the computer runs each track for you', 3.6); }
-  if (playing && !t.home) { ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
+  if (playing && !t.home) { runTest(); ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
   t.crunch = Math.max(0, t.crunch - sdt);
   if (on()) runShells(sdt);
   S.tankSpeed = on() ? (Math.abs(t.vL) + Math.abs(t.vR)) / 2 : 0;
@@ -382,7 +418,7 @@ function runTank(dt, sdt, live) {
     groundSet.position.x = -gx; groundSet.position.z = -gz; grass.position.x = gx; grass.position.z = gz;
     cloudSet.position.x = -gx * 0.3; cloudSet.position.z = -gz * 0.3; birdSet.position.x = -gx * 0.6; birdSet.position.z = -gz * 0.6;
     const c = center();
-    runValley(V, dt, { x: c.x, z: c.z, wind: t.depth > 0.2 ? 0.7 : 0, place: t.depth > 0.2 ? 'lake' : null });
+    runValley(V, dt, { x: c.x, z: c.z, wind: t.depth > 0.2 ? 0.7 : 0, place: t.depth > 0.2 ? 'lake' : null, tank: on() ? c : null });
     runFalls(sdt);
     t.still = 0;
   } else if (t.still !== 1) { t.still = 1; stillTrees(); }
@@ -393,6 +429,7 @@ function runTank(dt, sdt, live) {
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('thome', b => { b.hidden = Math.hypot(t.x, t.z) < 0.1 && Math.abs(t.yaw) < 0.01; });
+    set('bridge', b => { const c2 = center(), dz = c2.z - SITE.z, t2 = V && V.creek.bridge ? 'Change the bridge' : 'Plan a bridge'; b.hidden = !V || t.home || !!t.auto || !!t.test || Math.abs(c2.x - SITE.x) > 9 || Math.abs(dz) < 6.2 || Math.abs(dz) > 16; if (b.textContent !== t2) b.textContent = t2; });
     set('trail', b => { const k = V && V.trail ? trailIndex() : null, top = near(MTN, MTN.top + 1), t2 = top ? 'Down the trail' : 'Up the trail'; b.hidden = !k || t.home || !!t.auto || !(top || k.d < 10); if (b.textContent !== t2) b.textContent = t2; });
     set('fire', b => { b.hidden = t.depth > 0.4 || !!t.home; });
     // stopped somewhere away from home: he can name the place, and a sign goes up beside the tank
