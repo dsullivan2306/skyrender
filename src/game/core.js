@@ -24,6 +24,7 @@ import { flyJr } from './jr.js';
 import { runRobot } from './robot.js';
 import { H_SPEED, requestPark, runPark } from './park.js';
 import { beam, buildNight, runSky } from './night.js';
+import { runWonder } from './wonder.js';
 import { buildDeluge, launchCaption, runCountdown, runDeluge, runEngines, runLaunchSmoke, runSwingArm, startRocket } from './rocket.js';
 
 // The truck world (truck/truck.js) and the plane cabin (cabin/cabin.js) are built after this file runs,
@@ -484,6 +485,7 @@ function frame() {
       crickets: ground && S.night && S.env.pad < 0.5 && S.env.launch < 0.5 ? 0.8 : 0,
     }, dt);
   }
+  runWonder();                                    // I wonder: a question about where it is, and a clue (game/wonder.js)
   const text = caption();
   if (stepLabel.textContent !== text) { stepLabel.textContent = text; if (!settled() && S.pending === null) sfx.click(); }
 
