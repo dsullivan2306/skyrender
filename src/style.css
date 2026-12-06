@@ -143,7 +143,8 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 .pedal { padding: 12px 14px; font-size: .85rem; touch-action: none; background: var(--bar-bg); }
 .pedal:hover { background: var(--bar-bg); color: var(--ink); }
 .pedal.down { background: var(--ink); color: var(--bg); }
-body.in-heli .scrub, body.in-cabin .scrub { display: none; }
+body.in-heli .scrub, body.in-cabin .scrub, body.busy .scrub { display: none; }
+body.busy #acts { visibility: hidden; }
 @media (max-width: 560px) { #heli, #tankc { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }
 /* a narrow phone: the caption card takes the top, and the buttons sit just below it */
 @media (max-width: 560px) { .voice { width: auto; max-width: none; right: 12px; } .side { top: calc(var(--voice, 130px) + 22px + env(safe-area-inset-top, 0px)); } .util { max-width: none; } }

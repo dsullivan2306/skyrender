@@ -6,7 +6,7 @@ import { season } from '../scenery/seasons.js';
 import { sfx } from '../audio/audio.js';
 import { S, c01, ease, lerpJ, rig, say, settled, sm } from '../game/state.js';
 import { quietly } from '../rig/rig.js';
-import { EDGE, HOSP, LAKE, MTN, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
+import { EDGE, HOSP, LAKE, MTN, YARD, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
 import { useValley } from '../heli/heli.js';
 import { buildTankControls } from './controls.js';
 import { hidePlaces, namePlace, runPlaces } from '../heli/places.js';
@@ -156,7 +156,7 @@ function build() {
 
 function tankReset() {
   hidePlaces();
-  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0, auto: null, test: null });
+  Object.assign(t, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, hatchK: 0, snorK: 0, depth: 0, recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, wet: false, crunch: 0, auto: null, test: null, fall: null, wreckK: 0 });
   closePlan();
   Object.assign(C, { L: 0.5, R: 0.5, sx: 0, sy: 0, turn: 0, touched: false });
   if (rig.tank) for (const tr of rig.tank.tracks) tr.phase = 0;
@@ -222,6 +222,51 @@ function runTest() {
   }
 }
 
+// ---------- over the edge (Jasper's change): it slides straight down the mountainside, crashes at the bottom, and goes
+// to Jasper Hospital, where the doctors check the crew (everyone is fine) and the mechanics fix the tank ----------
+const mtnY = (x, z) => { const r = Math.hypot(x - MTN.x, z - MTN.z); return r >= MTN.r ? 0 : r <= MTN.top ? MTN.h : MTN.h * Math.pow((r - MTN.r) / (MTN.top - MTN.r), 1 / 0.75); };
+function startFall() {
+  const c = center(), r = Math.hypot(c.x - MTN.x, c.z - MTN.z) || 1;
+  t.fall = { phase: 'slide', t: 0, dx: (c.x - MTN.x) / r, dz: (c.z - MTN.z) / r, sp: 1.5 };
+  t.auto = null; t.test = null; t.block = null; t.vL = t.vR = 0; C.sx = C.sy = 0; C.L = C.R = 0.5;
+  sfx.skid(); say('Uh oh! Over the edge! It slides straight down the mountainside', 3);
+}
+function runFall(dt) {
+  const f = t.fall, c = center(); f.t += dt;
+  const fade = v => { fadeEl().style.opacity = v ? '1' : '0'; };
+  if (f.phase === 'slide') {
+    f.sp = Math.min(9, f.sp + 6 * dt);
+    t.x += f.dx * f.sp * dt; t.z += f.dz * f.sp * dt;
+    const c2 = center(), y = mtnY(c2.x, c2.z), slope = (mtnY(c2.x - f.dx, c2.z - f.dz) - mtnY(c2.x + f.dx, c2.z + f.dz)) / 2;
+    const fw = f.dx * Math.sin(t.yaw) + f.dz * Math.cos(t.yaw), lf = f.dx * Math.cos(t.yaw) - f.dz * Math.sin(t.yaw);
+    t.y = y + Math.abs(Math.sin(f.t * 7)) * 0.25 * Math.min(1, f.t);                       // bump, bump, bump
+    t.pitch = Math.atan(slope) * fw; t.roll = -Math.atan(slope) * lf + Math.sin(f.t * 9) * 0.12 * Math.min(1, f.t);
+    t.wL += f.sp * dt; t.wR += f.sp * dt * 0.8;
+    if (Math.random() < dt * 14) emit('dust', c2.x + (Math.random() - 0.5) * 3, t.y + 0.2, c2.z + (Math.random() - 0.5) * 3);
+    if (Math.hypot(c2.x - MTN.x, c2.z - MTN.z) > MTN.r + 1.5) {
+      f.phase = 'crash'; f.t = 0; t.y = 0; sfx.crash();
+      for (let i = 0; i < 16; i++) emit('dirt', c2.x + (Math.random() - 0.5) * 4, 0.4, c2.z + (Math.random() - 0.5) * 4);
+      say('CRASH! The tank is broken, but everyone inside is safe: thick armor, and strong seats with belts. The commander pops up: we\'re OK!', 6);
+    }
+  } else if (f.phase === 'crash') {
+    t.pitch *= 1 - Math.min(1, dt * 4); t.roll += (0.16 - t.roll) * Math.min(1, dt * 4);
+    if (Math.random() < dt * 6) emit('wreck', c.x + (Math.random() - 0.5), 1.4, c.z + (Math.random() - 0.5));
+    if (f.t > 6) { f.phase = 'ride'; f.t = 0; fade(1); }
+  } else if (f.phase === 'ride') {                              // a big truck carries the tank to the hospital
+    if (f.t > 0.45 && f.t - dt <= 0.45) { t.x = YARD.x; t.z = YARD.z - 3 - MZ; t.yaw = 0; t.aimW = 0; t.aim = 0; t.y = 0; t.pitch = 0; t.roll = 0.16; fade(0); say('The tank gets a ride to Jasper Hospital. In it goes, through the big front doors!', 3.6); }
+    if (f.t > 2.2) { f.phase = 'in'; f.t = 0; }
+  } else if (f.phase === 'in') {                                // in through the big front doors
+    t.z += 1.5 * dt; t.wL += 1.5 * dt / 0.4; t.wR += 1.5 * dt / 0.4; t.roll *= 1 - Math.min(1, dt);
+    if (center().z > HOSP.z - HOSP.d / 2 + 1.2) { f.phase = 'fix'; f.t = 0; fade(1); }
+  } else if (f.phase === 'fix') {                               // inside: the doctors check the crew, the mechanics fix the tank
+    if (f.t > 0.4 && t.wreckK > 0) { t.wreckK = 0; t.roll = 0; say('Inside Jasper Hospital, the doctors check the crew: everyone is fine! The mechanics fix the tank, good as new', 5); }
+    if (f.t > 3.4) { f.phase = 'out'; f.t = 0; fade(0); sfx.ding(); }
+  } else if (f.phase === 'out') {                               // and it backs out, all better
+    t.z -= 1.5 * dt; t.wL -= 1.5 * dt / 0.4; t.wR -= 1.5 * dt / 0.4;
+    if (center().z < YARD.z) { t.fall = null; say('All better! The tank is fixed and the crew is fine. Ready to roll', 4); }
+  }
+}
+
 // ---------- driving: each track has its own speed ----------
 function drive(dt) {
   if (t.auto) followTrail();
@@ -243,7 +288,7 @@ function drive(dt) {
     else if (ahead.kind === 'building') block = 'hospital';
     else if (ahead.kind === 'berm') block = 'berm';
     else if (ahead.y - here.y > STEEP * 2.2) block = 'steep';
-    else if (here.y - ahead.y > STEEP * 2.6) block = 'drop';
+    else if (here.y - ahead.y > STEEP * 2.6) { if (Math.hypot(c.x - MTN.x, c.z - MTN.z) < MTN.r + 1) { startFall(); return; } block = 'drop'; }
     else if (Math.hypot(px, pz) > EDGE - 6) block = 'edge';
     else if (ahead.kind === 'water' && t.snorK < 0.95) { block = 'snorkel'; t.wet = true; }
   }
@@ -393,7 +438,7 @@ function runShells(dt) {
 }
 
 // ---------- puffs: smoke from the muzzle, dust, dirt, wood chips, splashes ----------
-const LOOK = { smoke: [0xd9d6cf, 0.42, 1.4, 0.5], blast: [0xc9b896, 0.4, 0.9, 0.2], dust: [0xb9ae84, 0.28, 1.2, 0.3], dirt: [0x7a6248, 0.5, 1.1, 2.2], chips: [0xc9a46e, 0.6, 0.8, 1.2], splash: [0xeaf4f8, 0.6, 0.9, 2.4] };
+const LOOK = { wreck: [0x55575a, 0.45, 2.4, 0.9], smoke: [0xd9d6cf, 0.42, 1.4, 0.5], blast: [0xc9b896, 0.4, 0.9, 0.2], dust: [0xb9ae84, 0.28, 1.2, 0.3], dirt: [0x7a6248, 0.5, 1.1, 2.2], chips: [0xc9a46e, 0.6, 0.8, 1.2], splash: [0xeaf4f8, 0.6, 0.9, 2.4] };
 function emit(kind, x, y, z, ox = 0, oz = 0) {
   if (reduceMotion && kind !== 'dirt') return;
   const p = puffs.find(q => q.t >= q.life); if (!p) return;
@@ -426,7 +471,7 @@ function runHome(dt) {
 }
 
 function tankAct(id) {
-  if (!driving()) return;
+  if (!driving() || t.fall) return;
   if (id === 'fire') fire();
   if (id === 'smoke') smoke();
   if (id === 'more') { if (!more) more = buildMore(); say(S.on.more ? 'More targets! A wooden tank that slides along a rail, and old cars nobody needs' : 'The extra targets go away', 3.2); }
@@ -444,6 +489,7 @@ function press(id, v) { const b = document.querySelector(`#acts [data-id="${id}"
 
 function tankCaption() {
   if (S.pending !== null || t.home === 'pending') return 'Back to the home pad first';
+  if (t.fall) return t.fall.phase === 'slide' ? 'Sliding down the mountainside!' : t.fall.phase === 'crash' ? 'Everyone inside is safe. The commander waves: we\'re OK!' : t.fall.phase === 'out' ? 'Backing out of Jasper Hospital, all fixed' : 'At Jasper Hospital';
   if (t.home) return t.home === 'range' ? 'Off to the practice range' : 'Back to the home pad';
   const v = (t.vL + t.vR) / 2, cmdL = C.L - 0.5, cmdR = C.R - 0.5, c = center();
   if (t.block === 'steep') return near(MTN, 30) ? 'Too steep! Tanks climb about as steep as a playground slide. Lookout Trail starts on the side facing home' : 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
@@ -496,7 +542,9 @@ function runTank(dt, sdt, live) {
   if (S.pending !== null && on() && !t.home && S.tankAway) goHome('pending');
   runHome(dt);
   if (C.switched) { C.switched = false; say(C.mode === 'levers' ? 'Two levers, like older tanks: one for each track. They stay where you leave them' : 'The drive stick, like newer tanks: the computer runs each track for you', 3.6); }
-  if (playing && !t.home) { runTest(); ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
+  if (playing && !t.home && t.fall) runFall(sdt);
+  else if (playing && !t.home) { runTest(); ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
+  t.wreckK = t.fall && t.fall.phase !== 'slide' && t.fall.phase !== 'out' && (t.fall.phase !== 'fix' || t.fall.t < 0.4) ? Math.min(1, (t.wreckK || 0) + sdt * 3) : t.fall && t.fall.phase === 'fix' ? 0 : Math.max(0, (t.wreckK || 0) - sdt * 3);
   t.crunch = Math.max(0, t.crunch - sdt);
   if (on()) { runShells(sdt); runMore(sdt); runSmoke(sdt); }
   S.tankSpeed = on() ? (Math.abs(t.vL) + Math.abs(t.vR)) / 2 : 0;
@@ -516,7 +564,8 @@ function runTank(dt, sdt, live) {
     t.still = 0;
   } else if (t.still !== 1) { t.still = 1; stillTrees(); }
   runPuffs(dt);
-  const show = playing && S.pending === null && !t.home;
+  const show = playing && S.pending === null && !t.home && !t.fall;
+  if (document.body.classList.contains('busy') !== (on() && !!t.fall)) document.body.classList.toggle('busy', on() && !!t.fall);   // no buttons while it's out of his hands
   const word = v => Math.abs(v - 0.5) < 0.02 ? 'Stop' : v > 0.5 ? 'Go ' + Math.round((v - 0.5) * 200) + '%' : 'Back';
   ui.draw(show, { L: word(C.L), R: word(C.R) });
   if (on()) {
@@ -549,6 +598,14 @@ function tankPose() {
   T.arm.rotation.z = hk > 0.9 && Math.abs(t.vL + t.vR) < 0.4 ? -2.6 + Math.sin(t.t * 7) * 0.35 : -0.2;
   // the snorkel: the chrome stack stands up and stretches
   const sk = ease(t.snorK); if (sk > 0) for (const j of rig.tank.snorkel) lerpJ(j, j.userData.snork, sk);
+  // broken in the crash: the turret knocked sideways, the gun drooping, the tracks hanging loose
+  const w = ease(t.wreckK || 0);
+  if (w > 0) {
+    T.turret.position.x += 1.1 * w; T.turret.position.y -= 0.3 * w; T.turret.position.z -= 0.5 * w; T.turret.rotation.z += 0.7 * w; T.turret.rotation.x += 0.15 * w;
+    T.elev.rotation.x += 0.45 * w;
+    for (const tr of T.tracks) { tr.j.position.x += tr.s * 0.5 * w; tr.j.position.y -= 0.2 * w; tr.j.rotation.z += tr.s * 0.3 * w; tr.plates.forEach((p, i) => { p.position.y -= w * ((i * 7) % 5) * 0.05; p.rotation.x += w * (((i * 13) % 7) - 3) * 0.1; }); }
+    if (t.fall && t.fall.phase === 'crash') { t.hatchK = Math.min(1, t.hatchK + 0.06); const hk2 = ease(t.hatchK); T.hatch.rotation.x = -1.9 * hk2; T.cmd.visible = hk2 > 0.02; T.cmd.position.y = -0.45 + 0.52 * hk2; T.arm.rotation.z = -2.6 + Math.sin(t.t * 7) * 0.35; }
+  }
 }
 // the whole toy sits on the ground, turned and tipped to fit it, and the wheels turn with their own track
 const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _v = new THREE.Vector3();
@@ -567,6 +624,7 @@ function tankView() {
   const up = driving() && !!V, moving = Math.abs(t.vL) + Math.abs(t.vR) > 0.8;
   const shot = shells && shells.some(s => s.live);
   const lk = t.lock ? 1 : 0;
+  if (up && t.fall) return { on: true, chase: true, yaw: t.yaw, theta: t.fall.phase === 'slide' ? Math.atan2(t.fall.dx, t.fall.dz) + Math.PI * 0.6 : t.fall.phase === 'crash' ? t.yaw + 1.1 : t.yaw + Math.PI - 0.5, phi: 1.12, zoom: 0.3, lean: 0, lx: 0, lz: 0 };
   const view = up && V && !moving && !shot && !t.lock && near(MTN, MTN.top);       // on top of the mountain: a slow look all around
   if (view) return { on: true, chase: true, yaw: t.yaw, theta: t.t * 0.12, phi: 1.02, zoom: 1.0, lean: 0, lx: 0, lz: 0 };
   // at the practice range: stand behind the turret and look out over the targets
@@ -575,7 +633,7 @@ function tankView() {
     lean: up && t.lock ? 0.12 : 0, lx: t.lock ? t.lock.g.x - t.x : 0, lz: t.lock ? t.lock.g.z - t.z : 0 };
 }
 
-window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, get more() { return more ? { k: more.k, sled: { z: more.sled.z, down: more.sled.down }, cars: more.cars.map(c => c.hits) } : null; }, get clouds() { return clouds ? clouds.filter(p => p.t < p.life).length : 0; }, get trail() { return V && V.trail ? { pts: V.trail.pts.length, pads: V.trail.pads.length, head: V.trail.pts[0], top: V.trail.pts[V.trail.pts.length - 1] } : null; }, trailPt: i => V.trail.pts[i], tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
+window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, get fall() { return t.fall ? t.fall.phase : null; }, get wreck() { return t.wreckK || 0; }, get more() { return more ? { k: more.k, sled: { z: more.sled.z, down: more.sled.down }, cars: more.cars.map(c => c.hits) } : null; }, get clouds() { return clouds ? clouds.filter(p => p.t < p.life).length : 0; }, get trail() { return V && V.trail ? { pts: V.trail.pts.length, pads: V.trail.pads.length, head: V.trail.pts[0], top: V.trail.pts[V.trail.pts.length - 1] } : null; }, trailPt: i => V.trail.pts[i], tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
   place: (x, z, yaw = 0) => { t.x = x; t.z = z - MZ; t.yaw = yaw; t.aimW = yaw; t.vL = t.vR = 0; t.block = null; }, aim: a => { t.aimW = a; t.aim = wrapA(a - t.yaw); }, under: (x, z) => V ? under(x, z) : null, rig: rig.tank };
 
 export { placeTank, runTank, tankAct, tankCaption, tankPose, tankReset, tankView };

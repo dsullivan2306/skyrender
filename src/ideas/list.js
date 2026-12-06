@@ -28,4 +28,6 @@ export const IDEAS = [
     when: '2026-12-05', what: 'Tap Tank. Steer with two track levers, spin in place, drive through Mirror Lake, and hit the targets at the practice range' },
   { words: 'There\u2019s going to be a new button for this tank to shoot some more things that aren\u2019t people that I Jasper can probably use a button to make it work wich is staying in the same tank and keeping itself from getting hurt',
     when: '2026-12-06', what: 'At the range, tap More targets: a wooden tank on a rail and old cars. Tap Smoke to hide the tank in a white cloud' },
+  { words: 'Instead of the tank stoping whenever I Jasper is making the tank going down the hill on the edge of the hill it is going to just go straight down the hill towards the bottom of the hill and then get destroyed and then the tank will go into the hospital',
+    when: '2026-12-06', what: 'Drive off the edge of Lookout Trail: the tank slides down, crashes (everyone is safe), and goes into Jasper Hospital to get fixed' },
 ];

@@ -31,9 +31,9 @@ export default async ({ page, step, shot, act, click }) => {
   must(await shown('Down the trail'), 'the way down', {}); await act('Down the trail'); await rest();
   for (let i = 0; i < 1500 && (await T()).auto; i += 10) await step(10);
   v = await T(); must(v.y < 0.5 && !v.block, 'back at the bottom', v);
-  // off the edge: stopped
-  await page.evaluate(() => { const p = window.__tank.trailPt(60), q = window.__tank.trailPt(61); window.__tank.place(p.x, p.z, Math.atan2(p.x - 64, p.z - 44)); }); await step(5);
-  await page.evaluate(() => { Object.assign(window.__tank.C, { mode: 'levers', L: 0.8, R: 0.8 }); }); await step(60);
-  v = await T(); c = await cap(); must(v.block === 'drop' && c.includes('Stay on the trail'), 'stopped at the edge', { v, c }); await shot('trail-edge');
+  // off the edge: it slides down the mountainside (tests/scenarios/tumble.js follows it all the way to the hospital)
+  await page.evaluate(() => { const p = window.__tank.trailPt(60); window.__tank.place(p.x, p.z, Math.atan2(p.x - 64, p.z - 44)); }); await step(5);
+  await page.evaluate(() => { Object.assign(window.__tank.C, { mode: 'levers', L: 0.8, R: 0.8 }); }); await step(40);
+  const f = await page.evaluate(() => window.__tank.fall); must(f === 'slide' || f === 'crash', 'over the edge it slides down', f); await shot('trail-edge');
   console.log('trail ok', worst.toFixed(3), roll.toFixed(3));
 };
