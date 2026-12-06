@@ -114,8 +114,10 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 
 /* Skyfly's picture: a small photo print in the corner */
 #snap, #xray { position: fixed; top: 14px; left: 50%; margin-left: calc(min(38vw, 230px) / -2); z-index: 2; margin: 0; padding: 6px 6px 5px; width: min(38vw, 230px); box-sizing: border-box; background: #f6f3ec; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); transform: rotate(-2deg); pointer-events: none; }
-#snap[hidden], #xray[hidden] { display: none; }
-#snap canvas, #xray canvas { display: block; width: 100%; height: auto; }
+#snap[hidden], #xray[hidden], #stars[hidden] { display: none; }
+#stars { margin: 10px 0 0; padding: 6px 6px 5px; width: min(240px, 100%); box-sizing: border-box; border-radius: 10px; background: #1b2433; }
+#snap canvas, #xray canvas, #stars canvas { display: block; width: 100%; height: auto; }
+#stars figcaption { padding-top: 4px; font-size: .85rem; font-weight: 600; text-align: center; color: #e9e4d6; }
 #snap figcaption, #xray figcaption { padding-top: 4px; font-size: 0.8rem; font-weight: 600; text-align: center; color: #2a2a2a; }
 
 /* The helicopter's controls: blades and lift levers on the left, stick and pedals on the right */
