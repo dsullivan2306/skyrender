@@ -53,7 +53,7 @@ const ACTIONS = [
   [{ id: 'honk', label: 'Honk', press: true }, { id: 'plow', label: 'Plow' }, { id: 'spray', label: 'Spray' }, { id: 'moo', label: 'Animal sounds', press: true }, { id: 'cab', label: 'Open cab' }, { id: 'lights', label: 'Lights' }, { id: 'stop', label: 'Stop tractor' }],
   [],                          // the rover has no buttons of its own
   [{ id: 'use', label: 'Use it', press: true }, { id: 'hosp', label: 'Fly in the hospital', press: true }, { id: 'crew', label: 'Board the crew', press: true }, { id: 'inside', label: 'Sit inside' }, { id: 'door', label: 'Open door' }, { id: 'tail', label: 'Stop tail blades' }, { id: 'lights', label: 'Lights' }, { id: 'fhome', label: 'Fly home', press: true }, { id: 'name', label: 'Name this place', press: true }],
-  [{ id: 'fire', label: 'Fire!', press: true }, { id: 'thatch', label: 'Open hatch' }, { id: 'trail', label: 'Up the trail', press: true }, { id: 'bridge', label: 'Plan a bridge', press: true }, { id: 'name', label: 'Name this place', press: true }, { id: 'lights', label: 'Lights' }, { id: 'thome', label: 'Back home', press: true }]
+  [{ id: 'fire', label: 'Fire!', press: true }, { id: 'more', label: 'More targets' }, { id: 'smoke', label: 'Smoke', press: true }, { id: 'thatch', label: 'Open hatch' }, { id: 'trail', label: 'Up the trail', press: true }, { id: 'bridge', label: 'Plan a bridge', press: true }, { id: 'name', label: 'Name this place', press: true }, { id: 'lights', label: 'Lights' }, { id: 'thome', label: 'Back home', press: true }]
 ];
 
 const center = new THREE.Vector3();

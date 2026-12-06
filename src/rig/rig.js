@@ -958,6 +958,12 @@ function buildRig(THREE, tex) {
     tur.add(decal(tex && tex.emblem, 0.34, 0.34, [0.615, 0.17, -0.25], [1, 0, 0], [0, 1, 0]), decal(tex && tex.emblem, 0.34, 0.34, [-0.615, 0.17, -0.25], [-1, 0, 0], [0, 1, 0]));
     for (const x of [-0.42, 0.42]) tur.add(box(0.14, 0.08, 0.1, M.glass, x, 0.4, 0.22));                 // periscopes, for seeing out with the hatch shut
     const aerial = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 1.3, 6), M.dark); aerial.position.set(-0.5, 1.0, -0.9); tur.add(aerial);
+    // smoke launchers: three short tubes on each side of the turret front, aimed up and out (Jasper: keeping itself safe)
+    const smokers = [];
+    for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 8), M.gun);
+      tb.position.set(sx * (0.5 - k * 0.09), 0.34, 0.42); tb.rotation.set(-0.7, 0, -sx * 0.5); tur.add(tb); smokers.push(tb);
+    }
     // commander's cupola and hatch, and the commander who rides inside
     const cup = new THREE.Group(); cup.position.set(0.3, 0.4, -0.35); tur.add(cup);
     cup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.12, 18), M.grey).translateY(0.06));
@@ -989,7 +995,7 @@ function buildRig(THREE, tex) {
     for (const j of joints.slice(tankFrom)) j.userData.tankOnly = true;      // tucked away inside, they stay put in a truck crash
     for (const j of joints.slice(tankFrom)) j.traverse(o => { if (o.isMesh) o.userData.tank = true; });
     T.stowed = [...T.tracks.map(t => t.j), tur];
-    return Object.assign(T, { turret: tur, elev, cradle, hatch, cmd, arm, cup, muzzle, snorkel });
+    return Object.assign(T, { turret: tur, elev, cradle, hatch, cmd, arm, cup, muzzle, snorkel, smokers });
   });
 
   bot.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });

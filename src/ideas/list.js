@@ -26,4 +26,6 @@ export const IDEAS = [
     when: '2026-11-28', what: 'Tap Board the crew and they wait at the edge of the pad. Nobody comes until you tap Come aboard, even with the blades turning' },
   { words: 'Jasper said he would like a new tank',
     when: '2026-12-05', what: 'Tap Tank. Steer with two track levers, spin in place, drive through Mirror Lake, and hit the targets at the practice range' },
+  { words: 'There\u2019s going to be a new button for this tank to shoot some more things that aren\u2019t people that I Jasper can probably use a button to make it work wich is staying in the same tank and keeping itself from getting hurt',
+    when: '2026-12-06', what: 'At the range, tap More targets: a wooden tank on a rail and old cars. Tap Smoke to hide the tank in a white cloud' },
 ];

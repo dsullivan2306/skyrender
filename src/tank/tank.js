@@ -26,7 +26,7 @@ const MZ = 1.75, GAUGE = 2.0, VMAX = 5.5, STEEP = 0.62, V0 = 32, G = 9.8;
 const SLIP = 0.25;
 const t = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, vL: 0, vR: 0, wL: 0, wR: 0, aimW: 0, aim: 0, elev: 0.04, lock: null, k: 0, hatchK: 0, snorK: 0, depth: 0,
   recoil: 9, load: 0, block: null, blockT: 0, home: null, homeT: 0, t: 0, seen: {}, wet: false, still: 0, travelL: 0, travelR: 0, fired: 0, hits: 0 };
-let V = null, ui = null, range = null, puffs = null, shells = null, marks = null, flash = null;
+let V = null, ui = null, range = null, puffs = null, shells = null, marks = null, flash = null, more = null, grenades = null, clouds = null;
 const on = () => S.plan.to === 8;
 const driving = () => on() && settled() && !S.parkState;
 const fadeEl = () => document.getElementById('cabFade');
@@ -62,6 +62,79 @@ function buildRange(set) {
   return { g, targets, flag };
 }
 
+// ---------- more targets (Jasper's idea): a wooden tank that slides along a rail, and old cars nobody needs ----------
+// Real tank ranges use both: plywood targets pulled along on a cable, and old wrecked cars and trucks. For a moving
+// target the fire control computer aims a little ahead, where the target will be when the round gets there.
+function buildMore() {
+  return quietly(() => {
+    const M = (c, r = 0.9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+    const add = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+    const g = new THREE.Group(); g.visible = false; V.set.add(g);
+    // the rail and the sled
+    add(new THREE.BoxGeometry(0.5, 0.08, 40), M(0x5b5e60, 0.5, 0.5), -41, 0.04, -2, g);
+    const sled = new THREE.Group(); sled.position.set(-41, 0, -2); g.add(sled);
+    add(new THREE.BoxGeometry(1.2, 0.25, 3.4), M(0x3a3e42, 0.6, 0.4), 0, 0.15, 0, sled);
+    const board = new THREE.Group(); board.position.y = 0.28; board.rotation.y = Math.PI / 2; sled.add(board);       // hinged at the bottom, facing the tanks
+    const ply = M(0xc4a574);
+    add(new THREE.BoxGeometry(3.2, 1.0, 0.08), ply, 0, 0.55, 0, board);          // a tank's shape, cut from plywood
+    add(new THREE.BoxGeometry(1.5, 0.6, 0.08), ply, 0.1, 1.35, 0, board);
+    add(new THREE.BoxGeometry(1.6, 0.16, 0.08), ply, 1.5, 1.4, 0, board);
+    add(new THREE.CircleGeometry(0.35, 24), M(0x7a2430), 0, 0.9, 0.05, board);
+    const cars = [[-47, -19, 0.4, 0x8a5a3a], [-49, 17, -0.3, 0x6d6a5f]].map(([x, z, a, c]) => {
+      const car = new THREE.Group(); car.position.set(x, 0, z); car.rotation.y = a; g.add(car);
+      const body = new THREE.Group(); car.add(body);
+      const rust = M(c, 1);
+      add(new THREE.BoxGeometry(1.9, 0.7, 4.2), rust, 0, 0.6, 0, body); add(new THREE.BoxGeometry(1.7, 0.6, 2.0), rust, 0, 1.2, -0.3, body);
+      add(new THREE.BoxGeometry(1.72, 0.4, 1.9), M(0x262a2e, 0.4), 0, 1.25, -0.3, body);   // no glass left in the windows
+      for (const [wx, wz] of [[-0.95, 1.3], [0.95, 1.3], [-0.95, -1.3], [0.95, -1.3]]) { const w = add(new THREE.CylinderGeometry(0.36, 0.36, 0.25, 12), M(0x1d1d1d), wx, 0.32, wz, car); w.rotation.z = Math.PI / 2; }
+      return { kind: 'car', x, z, g: car, body, down: 0, hits: 0, jolt: 0 };
+    });
+    const sl = { kind: 'sled', x: -41, z: -2, vz: 0, g: sled, board, down: 0, upT: 0 };
+    return { g, sled: sl, cars, list: [sl, ...cars], k: 0 };
+  });
+}
+function runMore(dt) {
+  if (!more) return;
+  const want = S.on.more && on() ? 1 : 0; more.k += (want - more.k) * Math.min(1, dt * 2); more.g.visible = more.k > 0.01; more.g.scale.y = Math.max(0.001, sm(more.k));
+  if (!more.g.visible) return;
+  const s = more.sled, z0 = s.z; s.z = -2 + 13 * Math.sin(t.t * 0.22); s.vz = (s.z - z0) / Math.max(dt, 1e-4); s.g.position.z = s.z;
+  if (s.down > 0 && s.upT > 0) { s.down = Math.min(1, s.down + dt * 5); s.upT -= dt; } else if (s.down > 0) { s.down = Math.max(0, s.down - dt * 0.8); if (s.down === 0) sfx.hydraulic(); }
+  s.board.rotation.x = -1.4 * ease(s.down);
+  for (const c of more.cars) { c.jolt = Math.max(0, c.jolt - dt * 2.5); const sq = Math.max(0.62, 1 - 0.13 * c.hits); c.body.scale.set(1 + (1 - sq) * 0.3, sq, 1); c.body.rotation.z = Math.sin(c.jolt * 18) * 0.12 * c.jolt; c.g.position.y = Math.abs(Math.sin(c.jolt * 9)) * 0.25 * c.jolt; }
+}
+
+// ---------- smoke (Jasper's idea: keeping itself from getting hurt): launchers on the turret throw out smoke
+// grenades, and a thick white wall hides the tank so nobody can see to aim at it ----------
+function smoke() {
+  if (t.smokeLoad > 0) { say('The launchers are being loaded again. Wait a moment', 2.2); return; }
+  t.smokeLoad = 10; sfx.smokePop();
+  rig.tank.smokers.forEach((tb, i) => {
+    const gr = grenades[i]; tb.getWorldPosition(v3);
+    const a = t.aimW + (i < 3 ? 1 : -1) * (0.3 + (i % 3) * 0.45), sp = 4.2;
+    Object.assign(gr, { live: true, x: v3.x + t.x, y: v3.y, z: v3.z + t.z, vx: Math.sin(a) * sp, vy: 5, vz: Math.cos(a) * sp, at: i * 0.06 });
+  });
+  say('Smoke! A thick white wall hides the tank, so nobody can see to aim at it. That\'s how a tank keeps itself safe', 5);
+}
+function runSmoke(dt) {
+  t.smokeLoad = Math.max(0, (t.smokeLoad || 0) - dt);
+  for (const gr of grenades) {
+    if (!gr.live) { gr.m.visible = false; continue; }
+    if (gr.at > 0) { gr.at -= dt; continue; }
+    gr.vy -= G * dt; gr.x += gr.vx * dt; gr.y += gr.vy * dt; gr.z += gr.vz * dt; gr.m.visible = true; gr.m.position.set(gr.x - t.x, gr.y, gr.z - t.z);
+    if (gr.y < 1.2 && gr.vy < 0) { gr.live = false; gr.m.visible = false; for (let k = 0; k < 6; k++) cloud(gr.x + (Math.random() - 0.5) * 2, 0.8 + Math.random(), gr.z + (Math.random() - 0.5) * 2); }
+  }
+  for (const p of clouds) {
+    if (p.t >= p.life) { p.m.visible = false; continue; }
+    p.t += dt; const u = p.t / p.life;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 1 - dt * 0.8; p.vz *= 1 - dt * 0.8;
+    p.m.position.set(p.x - t.x, p.y, p.z - t.z); const s = 1.2 + u * 3.2; p.m.scale.set(s, s * 0.8, s); p.m.material.opacity = 0.85 * Math.min(1, u * 8) * (1 - u * u);
+  }
+}
+function cloud(x, y, z) {
+  const p = clouds.find(q => q.t >= q.life); if (!p) return;
+  Object.assign(p, { t: 0, life: 10 + Math.random() * 4, x, y, z, vx: (Math.random() - 0.5) * 2.5, vy: 0.15 + Math.random() * 0.2, vz: (Math.random() - 0.5) * 2.5 }); p.m.visible = true;
+}
+
 function build() {
   quietly(() => {
     V = useValley(); ui = buildTankControls(C); range = buildRange(V.set);
@@ -72,6 +145,8 @@ function build() {
       const glow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb35a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); glow.position.z = -0.17; m.add(glow);
       m.visible = false; scene.add(m); shells.push({ m, live: false });
     }
+    grenades = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshStandardMaterial({ color: 0x5b5e52, roughness: 0.6 })); m.visible = false; scene.add(m); grenades.push({ m, live: false }); }
+    clouds = []; for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(puff, new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 1, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); clouds.push({ m, t: 9, life: 1 }); }
     flash = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd08a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); flash.visible = false; scene.add(flash);
     // track marks: two rows of cleat prints pressed into the ground behind it
     marks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.012, 0.1), new THREE.MeshStandardMaterial({ color: 0x4a4636, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }), 700);
@@ -86,6 +161,8 @@ function tankReset() {
   Object.assign(C, { L: 0.5, R: 0.5, sx: 0, sy: 0, turn: 0, touched: false });
   if (rig.tank) for (const tr of rig.tank.tracks) tr.phase = 0;
   if (shells) for (const s of shells) { s.live = false; s.m.visible = false; }
+  if (grenades) { for (const g of grenades) { g.live = false; g.m.visible = false; } for (const p of clouds) { p.t = p.life; p.m.visible = false; } t.smokeLoad = 0; }
+  if (more) { for (const c of more.cars) { c.hits = 0; c.jolt = 0; } more.sled.down = 0; }
   if (range) for (const g of range.targets) { g.down = 0; g.upT = 0; g.board.rotation.x = 0; }
   if (marks) { marks.count = 0; marks.userData.next = 0; }
   if (V && falls.length) standTrees();
@@ -243,15 +320,16 @@ function aimTurret(dt) {
   const c = center();
   // a target close to where the turret points: the laser finds it, and the turret holds on it
   let best = null; const near = rangeDist() < 32;          // the laser looks for targets only at the range
-  for (const g of range.targets) {
+  for (const g of more && more.k > 0.9 ? [...range.targets, ...more.list] : range.targets) {
     if (g.down > 0.05) continue;
-    const d = Math.hypot(g.x - c.x, g.z - c.z), off = Math.abs(wrapA(bearing(g.x, g.z) - t.aimW));
-    if (near && d < 60 && off < 0.22 && (!best || off < best.off)) best = { g, d, off };
+    const d = Math.hypot(g.x - c.x, g.z - c.z), lead = g.kind === 'sled' ? g.vz * d / V0 : 0;   // a moving target: aim where it will be
+    const ax = g.x, az = g.z + lead, off = Math.abs(wrapA(bearing(ax, az) - t.aimW));
+    if (near && d < 60 && off < 0.22 && (!best || off < best.off)) best = { g, d, off, ax, az };
   }
   if (C.turn) { t.aimW += C.turn * 0.65 * dt; if (!t.seen.turret) { t.seen.turret = 1; } }
-  else if (best) t.aimW += Math.max(-0.4 * dt, Math.min(0.4 * dt, wrapA(bearing(best.g.x, best.g.z) - t.aimW)));
+  else if (best) t.aimW += Math.max(-0.5 * dt, Math.min(0.5 * dt, wrapA(bearing(best.ax, best.az) - t.aimW)));
   t.aim = wrapA(t.aimW - t.yaw);                          // remember where the turret points, compared with the hull
-  const was = t.lock; t.lock = best && best.off < 0.03 ? best : null;
+  const was = t.lock; t.lock = best && best.off < (best.g.kind === 'sled' ? 0.05 : 0.03) ? best : null;
   if (t.lock && (!was || was.g !== t.lock.g)) sfx.beep(false);
   // the computer works out how high to tip the gun: farther away, a little higher
   const want = t.lock ? 0.5 * Math.asin(Math.min(1, G * t.lock.d / (V0 * V0))) : 0.04;
@@ -284,6 +362,16 @@ function runShells(dt) {
     s.age += dt; s.vy -= G * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
     s.m.position.set(s.x - t.x, s.y, s.z - t.z); s.m.lookAt(s.m.position.x + s.vx, s.m.position.y + s.vy, s.m.position.z + s.vz);
     const flown = Math.hypot(s.x - s.sx, s.z - s.sz);
+    if (s.aim && s.aim.kind && flown >= s.dist - 0.2) {          // the moving target, or an old car
+      const g = s.aim, half = g.kind === 'sled' ? 1.8 : 2.3;
+      if (Math.abs(s.z - g.z) < half) {
+        s.live = false; t.hits++;
+        if (g.kind === 'sled') { g.down = 0.001; g.upT = 4; sfx.targetHit(); say('Hit! Even while it was moving. The computer aimed just ahead of it', 3.4); for (let i = 0; i < 8; i++) emit('chips', s.x, 1.2 + Math.random(), s.z); }
+        else { g.hits++; g.jolt = 1; sfx.thump(); say(g.hits === 1 ? 'Clang! A big dent in the old car. Old cars nobody needs make good practice targets' : 'Clang!', 3.4); for (let i = 0; i < 8; i++) emit('dirt', g.x + (Math.random() - 0.5) * 2, 0.8, g.z + (Math.random() - 0.5) * 2); }
+        continue;
+      }
+      s.aim = null;                                              // missed: it flies on into the dirt hill
+    }
     if (s.aim && flown >= s.dist - 0.2) {                       // a hit: the board flips down
       s.live = false; s.aim.down = 0.001; s.aim.upT = 4; t.hits++; sfx.targetHit();
       for (let i = 0; i < 8; i++) emit('chips', s.aim.x + (Math.random() - 0.5), 1.6 + Math.random(), s.aim.z + (Math.random() - 0.5));
@@ -340,6 +428,8 @@ function runHome(dt) {
 function tankAct(id) {
   if (!driving()) return;
   if (id === 'fire') fire();
+  if (id === 'smoke') smoke();
+  if (id === 'more') { if (!more) more = buildMore(); say(S.on.more ? 'More targets! A wooden tank that slides along a rail, and old cars nobody needs' : 'The extra targets go away', 3.2); }
   if (id === 'name') namePlace();
   if (id === 'bridge') { if (!t.test) planCard(V.creek, startBridge); }
   if (id === 'trail' && V.trail) { const top = near(MTN, MTN.top + 1); startTrail(top ? -1 : 1); say(top ? 'Down Lookout Trail, nice and slow' : 'Up Lookout Trail! Watch how the driver steers', 2.6); }
@@ -361,6 +451,7 @@ function tankCaption() {
   if (t.block === 'river') return 'Snowmelt Creek is too deep and fast to drive through. Find the bridge spot, by the stone blocks';
   if (t.block === 'sag') return 'It\'s sagging! Back up';
   if (t.test) return t.test.phase === 'build' ? 'Building the bridge, piece by piece' : t.test.phase === 'back' ? 'Backing off the bridge, nice and slow' : 'Testing the bridge: slowly does it';
+  if (t.smokeLoad > 6) return 'The smoke hides the tank. It drifts away slowly in the wind';
   if (t.crunch > 0) return 'Crunch! A tank is so heavy it can push a tree right over';
   if (t.block === 'hospital') return 'That\'s the hospital! Drive around it';
   if (t.block === 'berm') return 'That\'s the dirt hill that catches the rounds. Back up';
@@ -377,6 +468,8 @@ function tankCaption() {
   if (t.depth > 0.3) return 'Into Mirror Lake! The ducks paddle out of the way';
   if (t.load > 2.2) return 'The gun slid back to soak up the push. Springs bring it forward again';
   if (t.load > 0) return 'The loader puts in the next practice round';
+  if (t.lock && t.lock.g.kind === 'sled') return 'A moving target! The computer aims a little ahead, where it will be when the round gets there';
+  if (t.lock && t.lock.g.kind === 'car' && Math.abs(v) < 0.5) return 'An old car nobody needs. Target! The laser says ' + Math.round(t.lock.d * 1.5) + ' meters';
   if (t.lock && Math.abs(v) < 0.5) return 'Target! The laser says ' + Math.round(t.lock.d * 1.5) + ' meters. The computer tips the gun up just enough. Fire!';
   if (t.lock) return 'The gun stays on the target while the tank moves. A gyroscope helps it hold steady';
   if (cmdL * cmdR < 0 && Math.abs(cmdL) > 0.15 && Math.abs(cmdR) > 0.15) return 'One track forward, one back: it spins in place! Cars can\'t do that';
@@ -405,7 +498,7 @@ function runTank(dt, sdt, live) {
   if (C.switched) { C.switched = false; say(C.mode === 'levers' ? 'Two levers, like older tanks: one for each track. They stay where you leave them' : 'The drive stick, like newer tanks: the computer runs each track for you', 3.6); }
   if (playing && !t.home) { runTest(); ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
   t.crunch = Math.max(0, t.crunch - sdt);
-  if (on()) runShells(sdt);
+  if (on()) { runShells(sdt); runMore(sdt); runSmoke(sdt); }
   S.tankSpeed = on() ? (Math.abs(t.vL) + Math.abs(t.vR)) / 2 : 0;
   S.tankAway = on() && settled() && !S.parkState && (!!t.home || Math.hypot(t.x, t.z) > 0.05 || Math.abs(t.yaw) > 0.01 || Math.abs(t.vL) + Math.abs(t.vR) > 0.01 || shells.some(s => s.live));
   // the valley rises around the pad, and slides by as it drives
@@ -432,6 +525,8 @@ function runTank(dt, sdt, live) {
     set('bridge', b => { const c2 = center(), dz = c2.z - SITE.z, t2 = V && V.creek.bridge ? 'Change the bridge' : 'Plan a bridge'; b.hidden = !V || t.home || !!t.auto || !!t.test || Math.abs(c2.x - SITE.x) > 9 || Math.abs(dz) < 6.2 || Math.abs(dz) > 16; if (b.textContent !== t2) b.textContent = t2; });
     set('trail', b => { const k = V && V.trail ? trailIndex() : null, top = near(MTN, MTN.top + 1), t2 = top ? 'Down the trail' : 'Up the trail'; b.hidden = !k || t.home || !!t.auto || !(top || k.d < 10); if (b.textContent !== t2) b.textContent = t2; });
     set('fire', b => { b.hidden = t.depth > 0.4 || !!t.home; });
+    set('more', b => { b.hidden = rangeDist() > 32 || !!t.home; });
+    set('smoke', b => { b.hidden = t.depth > 0.4 || !!t.home; });
     // stopped somewhere away from home: he can name the place, and a sign goes up beside the tank
     if (V) { const c = center(); runPlaces(V, { x: c.x, z: c.z, yaw: t.yaw, place: groundAt(V, c.x, c.z).place }, driving() && !t.home && S.pending === null && Math.abs(t.vL) + Math.abs(t.vR) < 0.3 && t.depth === 0 && Math.hypot(c.x, c.z) > 9); }
   }
@@ -474,11 +569,13 @@ function tankView() {
   const lk = t.lock ? 1 : 0;
   const view = up && V && !moving && !shot && !t.lock && near(MTN, MTN.top);       // on top of the mountain: a slow look all around
   if (view) return { on: true, chase: true, yaw: t.yaw, theta: t.t * 0.12, phi: 1.02, zoom: 1.0, lean: 0, lx: 0, lz: 0 };
+  // at the practice range: stand behind the turret and look out over the targets
+  if (up && !moving && rangeDist() < 32) return { on: true, chase: true, yaw: t.yaw, theta: t.aimW + Math.PI - 0.12, phi: 1.2, zoom: 0.8, lean: 0.12, lx: (t.lock ? t.lock.g.x : RANGE.x) - t.x, lz: (t.lock ? t.lock.g.z : RANGE.z) - t.z };
   return { on: up, chase: up && (moving || shot || !!t.lock), yaw: t.yaw, theta: (shot || t.lock) ? t.aimW + Math.PI - 0.25 : undefined, phi: t.lock || shot ? 1.08 : 1.15, zoom: up ? 0.1 + 0.15 * lk : 0,
     lean: up && t.lock ? 0.12 : 0, lx: t.lock ? t.lock.g.x - t.x : 0, lz: t.lock ? t.lock.g.z - t.z : 0 };
 }
 
-window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, get trail() { return V && V.trail ? { pts: V.trail.pts.length, pads: V.trail.pads.length, head: V.trail.pts[0], top: V.trail.pts[V.trail.pts.length - 1] } : null; }, trailPt: i => V.trail.pts[i], tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
+window.__tank = { t, C, get targets() { return range ? range.targets.map(g => ({ x: g.x, z: g.z, down: g.down })) : []; }, get shells() { return shells ? shells.filter(s => s.live).length : 0; }, get marks() { return marks ? marks.count : 0; }, get fallen() { return falls.length; }, get more() { return more ? { k: more.k, sled: { z: more.sled.z, down: more.sled.down }, cars: more.cars.map(c => c.hits) } : null; }, get clouds() { return clouds ? clouds.filter(p => p.t < p.life).length : 0; }, get trail() { return V && V.trail ? { pts: V.trail.pts.length, pads: V.trail.pads.length, head: V.trail.pts[0], top: V.trail.pts[V.trail.pts.length - 1] } : null; }, trailPt: i => V.trail.pts[i], tree: i => V && V.trees[i] ? { x: V.trees[i].x, z: V.trees[i].z, down: !!V.trees[i].down } : null,
   place: (x, z, yaw = 0) => { t.x = x; t.z = z - MZ; t.yaw = yaw; t.aimW = yaw; t.vL = t.vR = 0; t.block = null; }, aim: a => { t.aimW = a; t.aim = wrapA(a - t.yaw); }, under: (x, z) => V ? under(x, z) : null, rig: rig.tank };
 
 export { placeTank, runTank, tankAct, tankCaption, tankPose, tankReset, tankView };
