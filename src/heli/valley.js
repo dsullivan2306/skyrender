@@ -5,6 +5,7 @@ import { season } from '../scenery/seasons.js';
 import { makePerson, signTex } from '../people/people.js';
 import { buildTrail, trailAt } from './trail.js';
 import { buildCreek, creekAt, runCreek } from './creek.js';
+import { buildNest, runNest } from './nest.js';
 
 // Jasper's Valley: where the helicopter flies. The home landing pad is in the middle. Around it: a hospital with a
 // landing pad on the roof, Lookout Mountain with a pad on top, and Mirror Lake. Functions only; heli.js builds it the
@@ -124,8 +125,10 @@ function buildValley() {
   const trail = buildTrail(MTN, mtn, rock, signTex);
   // Snowmelt Creek, the bridge spot and the deer meadow (heli/creek.js)
   const creek = buildCreek({ set, trees, tri }, signTex);
+  // a red-tailed hawk's nest on a ledge of the mountain (heli/nest.js)
+  const nest = buildNest(MTN, mtn, trail);
 
-  return { trail, creek, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
+  return { trail, creek, nest, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
 }
 
 // How high the rolling hills are at a spot (they're stretched half spheres)
@@ -164,6 +167,7 @@ function groundAt(V, x, z) {
 function runValley(V, dt, o) {
   V.clock += dt;
   if (V.creek) runCreek(V.creek, dt, o.tank || null);
+  if (V.nest) runNest(V.nest, dt, { x: o.x, z: o.z });
   V.snow.visible = season === 'Winter' || season === 'Spring';
   V.sock.rotation.y = 0.6 + Math.sin(V.clock * 0.7) * 0.25 + (o.wind > 0.05 && o.place === 'mountain' ? 0.4 * Math.sin(V.clock * 9) : 0); V.sock.rotation.x = 0.15 + Math.sin(V.clock * 2.1) * 0.08;
   const wave = (p, near, ph) => { p.userData.arms[1].rotation.x = near ? -2.7 + Math.sin(V.clock * 7 + ph) * 0.3 : 0; };

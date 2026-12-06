@@ -16,7 +16,7 @@ import { atmo, atmoMat, canvasTex, earth, earthMat, giant, planetMats, redPlanet
 import { S, c01, ease, flyer, rig, say, sm } from '../game/state.js';
 import { sfx } from '../audio/audio.js';
 import { ASTRO_SCALE, makeAstronaut } from './moontrip.js';
-import { planMorph, poseRig } from '../rig/rig.js';
+import { planMorph, poseRig, quietly } from '../rig/rig.js';
 import { makeRover, roverCaption, runRover } from './rover.js';
 import { fire, makeStorm, pile, runStorm, strike } from './storm.js';
 
@@ -63,7 +63,7 @@ const PLANETS = [
   { id: 'jupiter', name: 'Jupiter', r: 7.5, az: 240, el: -11.4, atmo: [0xe8d6b0, 0.6],
     trip: 'A real spaceship took about 5 years to get here',
     arrive: 'Jupiter, the biggest planet of all',
-    facts: ['More than 1,000 Earths could fit inside Jupiter', 'The Great Red Spot is a storm bigger than the whole Earth', 'Jupiter is made of gas. There\'s no ground to land on', 'Jupiter\'s four big moons are Io, Europa, Ganymede and Callisto', 'No rover could drive on Jupiter. There are just clouds that get thicker and thicker'],
+    facts: ['More than 1,000 Earths could fit inside Jupiter', 'The Great Red Spot is a storm bigger than the whole Earth', 'Jupiter is made of gas. There\'s no ground to land on', 'Jupiter\'s four big moons are Io, Europa, Ganymede and Callisto', 'No rover could drive on Jupiter. There are just clouds that get thicker and thicker', 'Io, the yellow moon, has more volcanoes than anywhere else we know. Some shoot plumes hundreds of kilometers high'],
     scope: 'Through the telescope: Jupiter\'s stripes are bands of clouds racing around',
     draw: (g, w, h) => { bandsOf(g, w, h, ['#e8dcc4', '#c9a57a', '#efe6d2', '#b98a5e', '#e3d3b4', '#a8734a', '#efe2c8', '#c49c74'], 33);
       g.fillStyle = '#c0603e'; g.beginPath(); g.ellipse(w * 0.62, h * 0.62, w * 0.055, h * 0.05, 0, 0, Math.PI * 2); g.fill();
@@ -148,6 +148,14 @@ for (const [id, list] of Object.entries({
   for (const [m, az, el, d] of list) { dir(az, el, d, m.position); g.add(m); }
   moonsOf[id] = g;
 }
+// Io: yellow and orange from the sulfur its volcanoes throw out, with dark spots where they are, and two plumes rising
+quietly(() => {
+  const io = moonsOf.jupiter.children[0];
+  io.material.map = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#d9c45a'; g.fillRect(0, 0, w, h);
+    for (const [x, y, r, c] of [[20, 20, 6, '#c8702a'], [70, 30, 8, '#3a2a1a'], [100, 14, 5, '#e09a3a'], [44, 46, 7, '#3a2a1a'], [110, 44, 6, '#c8702a'], [8, 50, 4, '#f0e090']]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); } });
+  io.material.color.setHex(0xffffff); io.material.needsUpdate = true;
+  for (const [x, y, s] of [[0, 2.6, 1.1], [2.4, 1.0, 0.8]]) { const pl = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8f0ff, transparent: true, opacity: 0, fog: false, depthWrite: false })); pl.position.set(x, y, 0); pl.scale.set(s, s * 0.8, s); pl.lookAt(x * 2, y * 2, 0); pl.rotateX(Math.PI / 2); io.add(pl); }
+});
 // The planet Skyrender is visiting hangs big behind it, where our Moon is at home. Flying there, it grows out of its
 // dot in the row, the way a planet gets bigger and bigger as a spaceship gets close.
 const BIG_AT = dir(236, 1, 170), BIG_R = { mercury: 12, venus: 18, mars: 15, jupiter: 27, saturn: 21, uranus: 17, neptune: 17 };
@@ -211,6 +219,13 @@ const mars = { scene: new THREE.Scene(), active: false, phase: null, t: 0, y: 0,
   const hillM = new THREE.MeshStandardMaterial({ color: 0xb06a48, roughness: 1, flatShading: true });
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + prnd() * 0.3, d = 170 + prnd() * 60;
     const h = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), hillM); h.scale.set(30 + prnd() * 40, 8 + prnd() * 16, 25 + prnd() * 25); h.position.set(Math.cos(a) * d, 0, Math.sin(a) * d); M.add(h); }
+  // Olympus Mons, far off: the tallest volcano we know of, about two and a half times taller than Mount Everest. It's
+  // so wide that its slopes are gentle, like a long low hill, with a sunken crater (a caldera) on top
+  quietly(() => {                                  // its own random numbers, so nothing built after it changes
+    const omM = new THREE.MeshStandardMaterial({ color: 0xa86446, roughness: 1, flatShading: true });
+    const om = new THREE.Mesh(new THREE.CylinderGeometry(42, 150, 30, 40, 2), omM); om.position.set(-150, 15, -205); M.add(om);
+    const cal = new THREE.Mesh(new THREE.CircleGeometry(26, 32), new THREE.MeshStandardMaterial({ color: 0x7c4229, roughness: 1 })); cal.rotation.x = -Math.PI / 2; cal.position.set(-150, 30.05, -205); M.add(cal);
+  });
   // dust kicked up by the rockets on the way down and back up
   mars.dust = [];
   const dustM = new THREE.MeshStandardMaterial({ color: 0xc98a62, roughness: 1, transparent: true, opacity: 0, depthWrite: false });
@@ -669,7 +684,7 @@ function runPlanets(dt, sp) {
     bigMat.opacity = sp; bigRing.material.opacity = 0.9 * sp * g2;
     big.rotation.y += dt * 0.03;
   }
-  for (const [k, g] of Object.entries(moonsOf)) if (g.visible) for (const m of g.children) m.material.opacity = sp * c01(grow * 2 - 1);
+  for (const [k, g] of Object.entries(moonsOf)) if (g.visible) for (const m of g.children) { m.material.opacity = sp * c01(grow * 2 - 1); for (const c of m.children) c.material.opacity = 0.4 * m.material.opacity; }   // Io's plumes fade in with it
   S.homeMoonK = at === 'earth' && !to ? Math.min(1, (S.homeMoonK ?? 1) + dt) : Math.max(0, (S.homeMoonK ?? 1) - dt * 1.5);
   S.away = at !== 'earth' || !!to || !!mars.phase || mars.active;
   // landing on Mars and taking off again
@@ -735,7 +750,7 @@ function runPlanets(dt, sp) {
 
 // The caption while traveling, at another planet, or on Mars (empty: the plane's own caption shows)
 const MARS_WALK = ['Hop! On Mars you weigh less than half as much, so every step is bouncy', 'The commander scoops up Mars rocks to study back home', 'Click! A picture of the commander at work on Mars'];
-const MARS_GROUND = ['On Mars! The sky is butterscotch because of red dust in the air', 'Sunsets on Mars are blue', 'Those two little moons in the sky are Phobos and Deimos', 'Tap Astronauts to go out and study the rocks'];
+const MARS_GROUND = ['On Mars! The sky is butterscotch because of red dust in the air', 'Sunsets on Mars are blue. And that wide, gentle mountain far away is Olympus Mons, the tallest volcano we know of', 'Those two little moons in the sky are Phobos and Deimos', 'Tap Astronauts to go out and study the rocks'];
 const MOON_WALK = ['Hop hop! On the Moon you weigh one sixth as much, so astronauts hop like bunnies', 'Footprints on the Moon can last millions of years. No wind or rain wipes them away', 'The commander picks up Moon rocks to study back home', 'Click! A picture of the commander on the Moon'];
 const MOON_FACTS = ['Twelve astronauts have walked on the Moon', 'Moon dust is as fine as flour, and it sticks to everything', 'A day on the Moon lasts about a month'];
 const MOON_GROUND = ['On the Moon! The sky is black even in the daytime, because the Moon has no air', 'That\'s Earth up there. From the Moon, Earth stays in the same spot in the sky', 'Shadows on the Moon are extra dark. There\'s no air to spread the light around', 'Tap Astronauts to go out and explore'];
