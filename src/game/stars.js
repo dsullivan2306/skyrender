@@ -56,7 +56,7 @@ function runStars() {
     const s = SKY[i % SKY.length]; if (!S.parkState) say(s.name + '! ' + s.fact, 7);
   }
   wasNight = night;
-  const want = night && shown >= 0 && !document.getElementById('snap')?.offsetParent && !document.getElementById('xray')?.offsetParent;
+  const want = night && shown >= 0;
   if (card.hidden === want) card.hidden = !want;
 }
 window.__stars = { SKY, get shown() { return shown; } };

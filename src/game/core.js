@@ -25,6 +25,7 @@ import { runRobot } from './robot.js';
 import { H_SPEED, requestPark, runPark } from './park.js';
 import { beam, buildNight, runSky } from './night.js';
 import { runWonder } from './wonder.js';
+import { runSpeed } from './speed.js';
 import { runStars } from './stars.js';
 import { buildDeluge, launchCaption, runCountdown, runDeluge, runEngines, runLaunchSmoke, runSwingArm, startRocket } from './rocket.js';
 
@@ -300,6 +301,7 @@ function applyToggles(dt) {
 let lastParkZ = 0;
 const clock = new THREE.Clock();
 function frame() {
+  runSpeed();                                     // a little less sharp if the screen can't keep up (game/speed.js)
   const dt = Math.min(clock.getDelta(), 0.05);
   const sdt = dt * S.speed;
   S.clockT += dt;

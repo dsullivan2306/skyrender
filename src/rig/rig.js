@@ -936,14 +936,19 @@ function buildRig(THREE, tex) {
     const plateGeo = (() => {                                            // a plate with a cleat that bites the ground
       const a = new THREE.BoxGeometry(0.46, 0.05, 0.29), b = new THREE.BoxGeometry(0.46, 0.04, 0.06); b.translate(0, -0.04, 0);
       const pin = new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8); pin.rotateZ(H); pin.translate(0, 0, 0.145);
-      return [a, b, pin];
+      // joined into one shape with its colors painted on, so each plate is one draw instead of three
+      const pos = [], nor = [], col = [];
+      for (const [geo, m] of [[a, M.gun], [b, M.iron], [pin, M.steel]]) { const n = geo.toNonIndexed(); pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array); for (let i = 0; i < n.attributes.position.count; i++) col.push(m.color.r, m.color.g, m.color.b); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      return geo;
     })();
+    const plateM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: M.gun.roughness, metalness: M.gun.metalness });
     for (const s of [1, -1]) {
       const c = J(root, [s * 0.22, 0.1, 1.2], { kind: 'acc', ord: 1.6, tank: { p: [s * 0.78, -1.14, 0.55] }, say: { tank: s > 0 ? 'Steel tracks feed out and wrap around the wheels' : null } });
       const plates = [];
       for (let i = 0; i < N; i++) {
         const g = new THREE.Group();
-        g.add(new THREE.Mesh(plateGeo[0], M.gun), new THREE.Mesh(plateGeo[1], M.iron), new THREE.Mesh(plateGeo[2], M.steel));
+        g.add(new THREE.Mesh(plateGeo, plateM));
         c.add(g); plates.push(g);
       }
       T.tracks.push({ j: c, s, plates, phase: 0 });

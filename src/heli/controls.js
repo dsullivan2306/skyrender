@@ -61,13 +61,19 @@ function buildControls(C) {
   };
   document.body.append(root);
   const bar = document.querySelector('.bar');
+  let stale = true, ticks = 0, reach = 44;
+  addEventListener('resize', () => { stale = true; });
   const draw = (show, info) => {
-    if (root.hidden === show) { root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.sx = C.sy = C.pedal = 0; sid = null; document.documentElement.style.setProperty('--dock', '0px'); } }
+    if (root.hidden === show) { stale = true; root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.sx = C.sy = C.pedal = 0; sid = null; document.documentElement.style.setProperty('--dock', '0px'); } }
     if (!show) return;
-    const h = bar.offsetHeight + 'px'; if (root.style.bottom !== h) { root.style.bottom = h; document.documentElement.style.setProperty('--bar', h); }
-    const d = root.offsetHeight + 'px'; if (document.documentElement.style.getPropertyValue('--dock') !== d) document.documentElement.style.setProperty('--dock', d);   // the buttons on the right stop above the controls
     blades.draw(info.blades); lift.draw(info.lift);
-    knob.style.transform = `translate(calc(-50% + ${(C.sx * (stick.clientWidth / 2 - 22)).toFixed(1)}px), calc(-50% + ${(-C.sy * (stick.clientWidth / 2 - 22)).toFixed(1)}px))`;
+    // measuring the page is slow, so only when something could have changed: just shown, a new size, or now and then
+    if (stale || ++ticks % 60 === 0) {
+      stale = false; reach = stick.clientWidth / 2 - 22;
+      const h = bar.offsetHeight + 'px', set = (k, v) => { if (document.documentElement.style.getPropertyValue(k) !== v) document.documentElement.style.setProperty(k, v); };
+      if (root.style.bottom !== h) root.style.bottom = h; set('--bar', h); set('--dock', root.offsetHeight + 'px');   // the buttons on the right stop above the controls
+    }
+    knob.style.transform = `translate(calc(-50% + ${(C.sx * reach).toFixed(1)}px), calc(-50% + ${(-C.sy * reach).toFixed(1)}px))`;
   };
   return { root, draw, readKeys };
 }
