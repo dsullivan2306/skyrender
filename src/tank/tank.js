@@ -8,6 +8,7 @@ import { S, c01, ease, lerpJ, rig, say, settled, sm } from '../game/state.js';
 import { quietly } from '../rig/rig.js';
 import { EDGE, HOSP, LAKE, MTN, YARD, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
 import { useValley } from '../heli/heli.js';
+import { HIGH } from '../heli/trail.js';
 import { buildTankControls } from './controls.js';
 import { hidePlaces, namePlace, runPlaces } from '../heli/places.js';
 import { buildBridge, closePlan, describe, NEED, planCard, SITE, why, worse } from '../heli/creek.js';
@@ -223,31 +224,40 @@ function runTest() {
 }
 
 // ---------- over the edge (Jasper's change): it slides straight down the mountainside, crashes at the bottom, and goes
-// to Jasper Hospital, where the doctors check the crew (everyone is fine) and the mechanics fix the tank ----------
+// to Jasper Hospital, where the doctors check the crew (everyone is fine) and the mechanics fix the tank. But only from
+// high up: close to the ground it's just a bump, and he drives on. The higher a fall, the harder the landing ----------
 const mtnY = (x, z) => { const r = Math.hypot(x - MTN.x, z - MTN.z); return r >= MTN.r ? 0 : r <= MTN.top ? MTN.h : MTN.h * Math.pow((r - MTN.r) / (MTN.top - MTN.r), 1 / 0.75); };
 function startFall() {
   const c = center(), r = Math.hypot(c.x - MTN.x, c.z - MTN.z) || 1;
-  t.fall = { phase: 'slide', t: 0, dx: (c.x - MTN.x) / r, dz: (c.z - MTN.z) / r, sp: 1.5 };
+  t.fall = { phase: 'slide', t: 0, dx: (c.x - MTN.x) / r, dz: (c.z - MTN.z) / r, sp: 1.5, high: t.y >= HIGH };
   t.auto = null; t.test = null; t.block = null; t.vL = t.vR = 0; C.sx = C.sy = 0; C.L = C.R = 0.5;
-  sfx.skid(); say('Uh oh! Over the edge! It slides straight down the mountainside', 3);
+  sfx.skid(); say(t.fall.high ? 'Uh oh! Over the edge! It slides straight down the mountainside' : 'Whoa! Over the edge, but it\'s close to the ground', 3);
 }
 function runFall(dt) {
   const f = t.fall, c = center(); f.t += dt;
   const fade = v => { fadeEl().style.opacity = v ? '1' : '0'; };
   if (f.phase === 'slide') {
-    f.sp = Math.min(9, f.sp + 6 * dt);
+    f.sp = Math.min(f.high ? 9 : 5, f.sp + 6 * dt);          // a longer fall ends faster
     t.x += f.dx * f.sp * dt; t.z += f.dz * f.sp * dt;
     const c2 = center(), y = mtnY(c2.x, c2.z), slope = (mtnY(c2.x - f.dx, c2.z - f.dz) - mtnY(c2.x + f.dx, c2.z + f.dz)) / 2;
     const fw = f.dx * Math.sin(t.yaw) + f.dz * Math.cos(t.yaw), lf = f.dx * Math.cos(t.yaw) - f.dz * Math.sin(t.yaw);
-    t.y = y + Math.abs(Math.sin(f.t * 7)) * 0.25 * Math.min(1, f.t);                       // bump, bump, bump
+    t.y += (y + Math.abs(Math.sin(f.t * 7)) * 0.25 * Math.min(1, f.t) - t.y) * Math.min(1, dt * 7);   // it drops off the edge onto the rock: bump, bump, bump
     t.pitch = Math.atan(slope) * fw; t.roll = -Math.atan(slope) * lf + Math.sin(f.t * 9) * 0.12 * Math.min(1, f.t);
     t.wL += f.sp * dt; t.wR += f.sp * dt * 0.8;
     if (Math.random() < dt * 14) emit('dust', c2.x + (Math.random() - 0.5) * 3, t.y + 0.2, c2.z + (Math.random() - 0.5) * 3);
     if (Math.hypot(c2.x - MTN.x, c2.z - MTN.z) > MTN.r + 1.5) {
-      f.phase = 'crash'; f.t = 0; t.y = 0; sfx.crash();
+      f.t = 0; t.y = 0;
+      if (!f.high) {                                              // a low fall: bump, some dust, nothing broken
+        f.phase = 'bump'; sfx.thump(); for (let i = 0; i < 6; i++) emit('dust', c2.x + (Math.random() - 0.5) * 3, 0.2, c2.z + (Math.random() - 0.5) * 3);
+        say('Bump! It only fell a little way, so nothing broke. The higher the fall, the harder the landing', 5); return;
+      }
+      f.phase = 'crash'; sfx.crash();
       for (let i = 0; i < 16; i++) emit('dirt', c2.x + (Math.random() - 0.5) * 4, 0.4, c2.z + (Math.random() - 0.5) * 4);
       say('CRASH! The tank is broken, but everyone inside is safe: thick armor, and strong seats with belts. The commander pops up: we\'re OK!', 6);
     }
+  } else if (f.phase === 'bump') {                              // it rocks on its tracks, then he drives on
+    t.pitch *= 1 - Math.min(1, dt * 5); t.roll = t.roll * (1 - Math.min(1, dt * 5)) + Math.sin(f.t * 14) * 0.02 * Math.max(0, 1 - f.t);
+    if (f.t > 1.2) { t.pitch = t.roll = 0; t.fall = null; }
   } else if (f.phase === 'crash') {
     t.pitch *= 1 - Math.min(1, dt * 4); t.roll += (0.16 - t.roll) * Math.min(1, dt * 4);
     if (Math.random() < dt * 6) emit('wreck', c.x + (Math.random() - 0.5), 1.4, c.z + (Math.random() - 0.5));
@@ -283,7 +293,7 @@ function drive(dt) {
     const nx = c.x + fx * v * dt, nz = c.z + fz * v * dt, px = nx + fx * dir * 2.2, pz = nz + fz * dir * 2.2;
     const here = under(nx, nz), ahead = under(px, pz);
     if (ahead.kind === 'trees') knock(px, pz, fx * dir, fz * dir);       // heavy enough to push a tree right over
-    if (ahead.kind === 'river') block = 'river';
+    if (ahead.kind === 'river' && here.kind !== 'river') block = 'river';      // (if a slide ends in the creek, it can drive out)
     else if (ahead.kind === 'bridge' && worse(V.creek, c.z, nz) && V.creek.sag > 0.33) block = 'sag';
     else if (ahead.kind === 'building') block = 'hospital';
     else if (ahead.kind === 'berm') block = 'berm';
@@ -489,7 +499,7 @@ function press(id, v) { const b = document.querySelector(`#acts [data-id="${id}"
 
 function tankCaption() {
   if (S.pending !== null || t.home === 'pending') return 'Back to the home pad first';
-  if (t.fall) return t.fall.phase === 'slide' ? 'Sliding down the mountainside!' : t.fall.phase === 'crash' ? 'Everyone inside is safe. The commander waves: we\'re OK!' : t.fall.phase === 'out' ? 'Backing out of Jasper Hospital, all fixed' : 'At Jasper Hospital';
+  if (t.fall) return t.fall.phase === 'slide' ? 'Sliding down the mountainside!' : t.fall.phase === 'bump' ? 'Bump! Nothing broke' : t.fall.phase === 'crash' ? 'Everyone inside is safe. The commander waves: we\'re OK!' : t.fall.phase === 'out' ? 'Backing out of Jasper Hospital, all fixed' : 'At Jasper Hospital';
   if (t.home) return t.home === 'range' ? 'Off to the practice range' : 'Back to the home pad';
   const v = (t.vL + t.vR) / 2, cmdL = C.L - 0.5, cmdR = C.R - 0.5, c = center();
   if (t.block === 'steep') return near(MTN, 30) ? 'Too steep! Tanks climb about as steep as a playground slide. Lookout Trail starts on the side facing home' : 'Too steep, even for a tank! Tanks climb hills about as steep as a playground slide';
@@ -544,7 +554,7 @@ function runTank(dt, sdt, live) {
   if (C.switched) { C.switched = false; say(C.mode === 'levers' ? 'Two levers, like older tanks: one for each track. They stay where you leave them' : 'The drive stick, like newer tanks: the computer runs each track for you', 3.6); }
   if (playing && !t.home && t.fall) runFall(sdt);
   else if (playing && !t.home) { runTest(); ui.readKeys(dt); drive(sdt); aimTurret(sdt); }
-  t.wreckK = t.fall && t.fall.phase !== 'slide' && t.fall.phase !== 'out' && (t.fall.phase !== 'fix' || t.fall.t < 0.4) ? Math.min(1, (t.wreckK || 0) + sdt * 3) : t.fall && t.fall.phase === 'fix' ? 0 : Math.max(0, (t.wreckK || 0) - sdt * 3);
+  t.wreckK = t.fall && t.fall.phase !== 'slide' && t.fall.phase !== 'bump' && t.fall.phase !== 'out' && (t.fall.phase !== 'fix' || t.fall.t < 0.4) ? Math.min(1, (t.wreckK || 0) + sdt * 3) : t.fall && t.fall.phase === 'fix' ? 0 : Math.max(0, (t.wreckK || 0) - sdt * 3);
   t.crunch = Math.max(0, t.crunch - sdt);
   if (on()) { runShells(sdt); runMore(sdt); runSmoke(sdt); }
   S.tankSpeed = on() ? (Math.abs(t.vL) + Math.abs(t.vR)) / 2 : 0;
@@ -624,7 +634,7 @@ function tankView() {
   const up = driving() && !!V, moving = Math.abs(t.vL) + Math.abs(t.vR) > 0.8;
   const shot = shells && shells.some(s => s.live);
   const lk = t.lock ? 1 : 0;
-  if (up && t.fall) return { on: true, chase: true, yaw: t.yaw, theta: t.fall.phase === 'slide' ? Math.atan2(t.fall.dx, t.fall.dz) + Math.PI * 0.6 : t.fall.phase === 'crash' ? t.yaw + 1.1 : t.yaw + Math.PI - 0.5, phi: 1.12, zoom: 0.3, lean: 0, lx: 0, lz: 0 };
+  if (up && t.fall) return { on: true, chase: true, yaw: t.yaw, theta: t.fall.phase === 'slide' || t.fall.phase === 'bump' ? Math.atan2(t.fall.dx, t.fall.dz) + 0.75 : t.fall.phase === 'crash' ? t.yaw + 1.1 : t.yaw + Math.PI - 0.5, phi: 1.12, zoom: 0.3, lean: 0, lx: 0, lz: 0 };
   const view = up && V && !moving && !shot && !t.lock && near(MTN, MTN.top);       // on top of the mountain: a slow look all around
   if (view) return { on: true, chase: true, yaw: t.yaw, theta: t.t * 0.12, phi: 1.02, zoom: 1.0, lean: 0, lx: 0, lz: 0 };
   // at the practice range: stand behind the turret and look out over the targets

@@ -30,4 +30,6 @@ export const IDEAS = [
     when: '2026-12-06', what: 'At the range, tap More targets: a wooden tank on a rail and old cars. Tap Smoke to hide the tank in a white cloud' },
   { words: 'Instead of the tank stoping whenever I Jasper is making the tank going down the hill on the edge of the hill it is going to just go straight down the hill towards the bottom of the hill and then get destroyed and then the tank will go into the hospital',
     when: '2026-12-06', what: 'Drive off the edge of Lookout Trail: the tank slides down, crashes (everyone is safe), and goes into Jasper Hospital to get fixed' },
+  { words: 'Whenever the tank is close to the ground and it fallsoff!it will not go in the hospital only high',
+    when: '2026-12-10', what: 'Fall off Lookout Trail below the HIGH UP sign and it\u2019s just a bump: keep driving! Only a high fall goes to the hospital' },
 ];

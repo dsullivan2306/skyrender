@@ -6,6 +6,7 @@ import * as THREE from 'three';
 // with a stone wall on the downhill side, maroon paint marks on posts to show the way (like the paint blazes on real
 // trails), a trailhead sign at the bottom and a survey marker on top (a brass disk that tells mapmakers exactly how
 // high the top is). Functions only; buildValley calls buildTrail at the very end, so nothing built before it changes.
+const HIGH = 8;      // up here a fall is a long one (Jasper's idea: only a high fall means the hospital)
 const HALF = 1.85, GRADE = 0.3, TURN_R = 2.9;
 
 // the mountain's smooth shape (the same one groundAt uses)
@@ -78,9 +79,15 @@ function buildTrail(M, mtn, rock, signTex) {
     const blaze = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), blazeM); blaze.position.set(x, p.y + 1.0, z); g.add(blaze);
   }
   // the trailhead sign, at the bottom
-  const p0 = pts[0], sign = new THREE.Group(); sign.position.set(p0.x - p0.nx * 3.2, 0, p0.z - p0.nz * 3.2); sign.rotation.y = Math.atan2(-(M.x + sign.position.x), -(M.z + sign.position.z));   // facing home g.add(sign);
+  const p0 = pts[0], sign = new THREE.Group(); sign.position.set(p0.x - p0.nx * 3.2, 0, p0.z - p0.nz * 3.2); sign.rotation.y = Math.atan2(-(M.x + sign.position.x), -(M.z + sign.position.z)); g.add(sign);   // facing home
   for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.4, 0.14), postM); leg.position.set(sx * 1.2, 1.2, 0); leg.castShadow = true; sign.add(leg); }
-  const face2 = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.1), new THREE.MeshStandardMaterial({ map: signTex('LOOKOUT TRAIL', '#7a2430', '#f3efe6', 1024, 400, 120), roughness: 0.85, side: THREE.DoubleSide })); face2.position.y = 1.85; sign.add(face2);
+  const face2 = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.1), new THREE.MeshStandardMaterial({ map: signTex('LOOKOUT TRAIL', '#7a2430', '#f3efe6', 1024, 400, 104), roughness: 0.85 })); face2.position.set(0, 1.85, 0.11); sign.add(face2);
+  const back = (w, h, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), postM); m.position.set(0, y, z); m.castShadow = true; parent.add(m); }; back(2.8, 1.1, 1.85, 0.08, sign);   // plain wood behind
+  // where the trail gets high, a warning sign like the yellow ones on real mountain roads, facing anyone coming up
+  const hi = pts[pts.findIndex(p => p.y >= HIGH)], out = Math.hypot(hi.x + hi.nx, hi.z + hi.nz) > Math.hypot(hi.x - hi.nx, hi.z - hi.nz) ? 1 : -1, warn = new THREE.Group();
+  warn.position.set(hi.x + hi.nx * (HALF + 0.7) * out, hi.y, hi.z + hi.nz * (HALF + 0.7) * out); warn.rotation.y = Math.atan2(-hi.nz, hi.nx); g.add(warn);
+  const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.6, 0.14), postM); leg2.position.y = 0.7; leg2.castShadow = true; warn.add(leg2);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.8), new THREE.MeshStandardMaterial({ map: signTex('HIGH UP!', '#c9a03a', '#2d2a26', 1024, 410, 170), roughness: 0.85 })); plate.position.set(0, 1.75, 0.13); warn.add(plate); back(2.0, 0.8, 1.75, 0.1, warn);
   // the survey marker on top: a brass disk set in the rock
   const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 20), new THREE.MeshStandardMaterial({ color: 0xb08d3a, roughness: 0.35, metalness: 0.8 })); disk.position.set(2.6, M.h + 0.04, -3.2); g.add(disk);
 
@@ -101,4 +108,4 @@ function trailAt(T, x, z) {
   return best && { y: best.y, u: best.u, i: best.i, turn: false };
 }
 
-export { buildTrail, trailAt };
+export { buildTrail, HIGH, trailAt };

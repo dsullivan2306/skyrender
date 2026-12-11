@@ -42,7 +42,8 @@ function buildCreek(V, signTex) {
   const sign = new THREE.Group(); sign.position.set(SITE.x + 3.4, 0, SITE.z - HALF - 1.8); sign.rotation.y = Math.PI; g.add(sign);
   const wood = M(0x8a6a45);
   for (const sx of [-0.9, 0.9]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 0.12), wood); leg.position.set(sx, 0.9, 0); leg.castShadow = true; sign.add(leg); }
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.8), new THREE.MeshStandardMaterial({ map: signTex('BRIDGE SPOT', '#7a2430', '#f3efe6', 1024, 390, 120), roughness: 0.85, side: THREE.DoubleSide })); board.position.y = 1.45; sign.add(board);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.8), new THREE.MeshStandardMaterial({ map: signTex('BRIDGE SPOT', '#7a2430', '#f3efe6', 1024, 390, 120), roughness: 0.85 })); board.position.set(0, 1.45, 0.1); sign.add(board);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.8, 0.05), wood); back.position.set(0, 1.45, 0.07); back.castShadow = true; sign.add(back);   // plain wood behind
   // deer in the meadow across the creek: they graze, and lift their heads to listen when the tank comes close
   const deer = [[98, 62, 0.6], [102.5, 64, -2.2], [100.5, 67, 2.6]].map(([x, z, a], i) => {
     const d = new THREE.Group(); d.position.set(x, 0, z); d.rotation.y = a; g.add(d);
