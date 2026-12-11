@@ -1,0 +1,43 @@
+// Words worth opening up. Words are built out of pieces, the way big numbers are: once you know that "tele" means far,
+// telescope and telephone and television all make sense. When one of these turns up in a caption it gets a dotted line
+// under it, and tapping it opens a little card.
+//   w: the word (and its other forms)   parts: the pieces and what each one means   say: what it means
+//   cousins: other words with the same piece       piece, means: what the "I wonder" button can ask about later
+// To grow the game: add a word that's really in a caption, and only a true story about where it came from.
+export const WORDS = [
+  { id: 'helicopter', w: ['helicopter', 'helicopters'], parts: [['helico', 'spiral'], ['pter', 'wing']], say: 'A wing that spins around.', cousins: 'A pterodactyl is a "wing finger"!', piece: 'pter', means: 'wing' },
+  { id: 'astronaut', w: ['astronaut', 'astronauts'], parts: [['astro', 'star'], ['naut', 'sailor']], say: 'A star sailor.', cousins: 'An asterisk * is a "little star".', piece: 'astro', means: 'star' },
+  { id: 'telescope', w: ['telescope'], parts: [['tele', 'far'], ['scope', 'look']], say: 'Something for looking far away.', cousins: 'A telephone is "far sound".', piece: 'tele', means: 'far' },
+  { id: 'transform', w: ['transform', 'transforming', 'transforms'], parts: [['trans', 'across'], ['form', 'shape']], say: 'To change from one shape to another.', cousins: 'Transport means "carry across".', piece: 'trans', means: 'across' },
+  { id: 'planet', w: ['planet', 'planets'], parts: [['planet', 'wanderer']], say: 'Long ago, people saw some stars that wandered around the sky. They were planets!', cousins: '', piece: 'planet', means: 'wanderer' },
+  { id: 'galaxy', w: ['galaxy', 'galaxies'], parts: [['gala', 'milk']], say: 'Our galaxy is the Milky Way, because it looks like spilled milk across the sky.', cousins: '', piece: 'gala', means: 'milk' },
+  { id: 'comet', w: ['comet', 'comets'], parts: [['comet', 'long hair']], say: 'A ball of ice with a glowing tail. People long ago said it was a star with long hair.', cousins: '', piece: 'comet', means: 'long hair' },
+  { id: 'crater', w: ['crater', 'craters'], parts: [['crater', 'bowl']], say: 'A hole shaped like a bowl, where a space rock hit.', cousins: '', piece: 'crater', means: 'bowl' },
+  { id: 'volcano', w: ['volcano', 'volcanoes'], parts: [['Vulcan', 'god of fire']], say: 'A mountain that lets out fire from inside the Earth. In old stories, Vulcan was the god of fire.', cousins: '', piece: 'Vulcan', means: 'god of fire' },
+  { id: 'saturn', w: ['saturn'], parts: [['Saturn', '']], say: 'The planet with the rings. Saturday is Saturn\'s day!', cousins: 'Sunday is the Sun\'s day, and Monday is the Moon\'s day.', piece: 'Saturday', means: 'Saturn\'s day' },
+  { id: 'autopilot', w: ['autopilot'], parts: [['auto', 'self'], ['pilot', 'the one who steers']], say: 'It steers by itself.', cousins: 'An automobile moves by itself.', piece: 'auto', means: 'self' },
+  { id: 'hospital', w: ['hospital'], parts: [['hospit', 'guest']], say: 'A place that takes care of people, like guests.', cousins: 'Hotel comes from the same word!', piece: 'hospit', means: 'guest' },
+  { id: 'gyroscope', w: ['gyroscope'], parts: [['gyro', 'circle'], ['scope', 'look']], say: 'A spinning wheel that always keeps pointing the same way.', cousins: 'A telescope is a "far looker".', piece: 'gyro', means: 'circle' },
+  { id: 'turret', w: ['turret'], parts: [['turr', 'tower'], ['et', 'little']], say: 'A little tower that turns.', cousins: 'A kitchenette is a little kitchen.', piece: 'ette', means: 'little' },
+  { id: 'snorkel', w: ['snorkel'], parts: [['snorkel', 'snore!']], say: 'A breathing pipe. It comes from a German word like snore, because of the noise.', cousins: '', piece: 'snorkel', means: 'snore' },
+  { id: 'tank', w: ['tank'], parts: [['tank', 'a secret name']], say: 'The first tanks were a secret, so the builders said they were making water tanks. The name stuck!', cousins: '', piece: 'tank', means: 'a secret name' },
+  { id: 'tractor', w: ['tractor'], parts: [['tract', 'pull']], say: 'A machine that pulls.', cousins: 'A magnet attracts: it pulls things to it.', piece: 'tract', means: 'pull' },
+  { id: 'robot', w: ['robot'], parts: [['robot', 'work']], say: 'It comes from a word that means work, from a play about machines that did everyone\'s jobs.', cousins: '', piece: 'robot', means: 'work' },
+  { id: 'airport', w: ['airport'], parts: [['air', 'air'], ['port', 'harbor']], say: 'A harbor for planes.', cousins: 'A spaceport is a harbor for rockets.', piece: 'port', means: 'harbor' },
+  { id: 'junction', w: ['junction'], parts: [['junct', 'join']], say: 'A place where tracks or roads join.', cousins: 'Join is a cousin of the same word.', piece: 'junct', means: 'join' },
+  { id: 'interstate', w: ['interstate'], parts: [['inter', 'between'], ['state', 'state']], say: 'A road that goes between states.', cousins: 'The internet is a net between computers.', piece: 'inter', means: 'between' },
+  { id: 'pendulum', w: ['pendulum'], parts: [['pend', 'hang']], say: 'Something that hangs and swings.', cousins: 'A pendant hangs on a necklace.', piece: 'pend', means: 'hang' },
+  { id: 'engineer', w: ['engineer', 'engineers'], parts: [['engin', 'clever idea']], say: 'Someone who figures out clever ways to build things.', cousins: 'Engine and ingenious are cousins.', piece: 'engin', means: 'clever idea' },
+  { id: 'articulated', w: ['articulated'], parts: [['articul', 'little joint']], say: 'Made of parts that bend where they join, like your fingers.', cousins: '', piece: 'articul', means: 'little joint' },
+  { id: 'actuator', w: ['actuator'], parts: [['act', 'do']], say: 'The part that does the moving.', cousins: 'An actor does things on a stage.', piece: 'act', means: 'do' },
+  { id: 'hydraulic', w: ['hydraulic'], parts: [['hydr', 'water']], say: 'Moved by pushing on water or oil in a pipe.', cousins: 'A fire hydrant is full of water.', piece: 'hydr', means: 'water' },
+  { id: 'buoyant', w: ['buoyant'], parts: [['buoy', 'float']], say: 'Light enough for its size to float.', cousins: 'A buoy is a float that shows boats the way.', piece: 'buoy', means: 'float' },
+  { id: 'radar', w: ['radar'], parts: [['ra', 'radio'], ['d', 'detection'], ['a', 'and'], ['r', 'ranging']], say: 'Its letters each stand for a word. It finds things by bouncing radio waves off them.', cousins: 'Scuba is made of first letters too.', piece: 'radar', means: 'radio finding' },
+  { id: 'perspective', w: ['perspective'], parts: [['per', 'through'], ['spect', 'look']], say: 'How something looks from where you are.', cousins: 'Inspect means "look into".', piece: 'spect', means: 'look' },
+  { id: 'torpor', w: ['torpor'], parts: [['torp', 'numb, very still']], say: 'A very deep sleep that saves energy.', cousins: '', piece: 'torpor', means: 'a very deep sleep' },
+  { id: 'pollen', w: ['pollen'], parts: [['pollen', 'fine flour']], say: 'The yellow dust that flowers share to make seeds. It looks like flour!', cousins: '', piece: 'pollen', means: 'fine flour' },
+  { id: 'nectar', w: ['nectar'], parts: [['nectar', 'a drink for the gods']], say: 'The sweet drink inside flowers. In old Greek stories, it\'s what the gods drank.', cousins: '', piece: 'nectar', means: 'a drink for the gods' },
+  { id: 'ultraviolet', w: ['ultraviolet'], parts: [['ultra', 'beyond'], ['violet', 'purple']], say: 'A color past purple, that birds can see and people can\'t.', cousins: 'Ultrasound is a sound too high to hear.', piece: 'ultra', means: 'beyond' },
+  { id: 'million', w: ['million'], parts: [['mille', 'thousand'], ['one', 'a big one']], say: 'A "big thousand": it\'s a thousand thousands.', cousins: 'A millipede\'s name says it has a thousand feet. (Most have fewer!)', piece: 'mille', means: 'thousand' },
+  { id: 'triangle', w: ['triangle', 'triangles'], parts: [['tri', 'three'], ['angle', 'corner']], say: 'A shape with three corners.', cousins: 'A tricycle has three wheels.', piece: 'tri', means: 'three' },
+];

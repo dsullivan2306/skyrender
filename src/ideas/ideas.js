@@ -4,6 +4,7 @@
 // It's there so he can see that his ideas become real things.
 import { IDEAS } from './list.js';
 import { sendIdea } from './send.js';
+import { addDadButton } from '../learn/dad.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const day = iso => { const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? '' : MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); };
@@ -56,7 +57,7 @@ function buildIdeas(cameTrue = IDEAS) {
   }
   doneHead.textContent = cameTrue.length === 0 ? 'Your ideas that come true will show up here.' : cameTrue.length === 1 ? 'Your idea came true!' : 'Your ' + cameTrue.length + ' ideas came true!';
   const close = el('button', null, 'Close'); close.type = 'button';
-  const closeRow = el('div', 'ideas-actions'); closeRow.append(close);
+  const closeRow = el('div', 'ideas-actions'); closeRow.append(close); addDadButton(closeRow);
   panel.append(ask, kinds, text, row, note, sentHead, sentList, doneHead, doneList, closeRow);
   document.body.appendChild(panel);
 

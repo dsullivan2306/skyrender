@@ -27,6 +27,10 @@ import { beam, buildNight, runSky } from './night.js';
 import { runWonder } from './wonder.js';
 import { runSpeed } from './speed.js';
 import { runStars } from './stars.js';
+import { runMachine } from '../learn/machine.js';
+import { dress } from '../learn/remember.js';
+import { runNumRocket, showNumRocket } from '../learn/numrocket.js';
+import { dockCaption, dockOn, dockReset, drawDock, runDock, showDock } from '../learn/dock.js';
 import { buildDeluge, launchCaption, runCountdown, runDeluge, runEngines, runLaunchSmoke, runSwingArm, startRocket } from './rocket.js';
 
 // The truck world (truck/truck.js) and the plane cabin (cabin/cabin.js) are built after this file runs,
@@ -50,8 +54,8 @@ const ACTIONS = [
     { id: 'land', label: 'Land', press: true }, { id: 'moonland', label: 'Land on the Moon', press: true }, { id: 'door', label: 'Open door' }, { id: 'gear', label: 'Gear up' }, { id: 'lights', label: 'Flash lights' }, { id: 'peek', label: 'See inside airport' }, { id: 'goin', label: 'Go inside airport' }, { id: 'board', label: 'Board the plane', press: true }, { id: 'space', label: 'Fly to space' }, { id: 'meteors', label: 'Meteors', press: true }, { id: 'astro', label: 'Astronauts' }, { id: 'rover', label: 'Rover' }, { id: 'skyfly', label: 'Skyfly rover' }, { id: 'stuck', label: 'Astronauts stuck' }, { id: 'fight', label: 'Fight meteors' }],
   [{ id: 'size', seg: [['small', 'Small'], ['medium', 'Medium'], ['big', 'Big']] }, { id: 'wave', label: 'Wave' }, { id: 'march', label: 'March' }, { id: 'mask', label: 'Mask off' }, { id: 'hatch', label: 'Close hatch' }],
   [{ id: 'whistle', label: 'Whistle', press: true }, { id: 'stop', label: 'Stop train' }, { id: 'lamp', label: 'Lamp off' }],
-  [{ id: 'arm', label: 'Swing arm away' }, { id: 'launch', label: 'Launch now', press: true }],
-  [{ id: 'horn', label: 'Air horn', press: true }, { id: 'smoke', label: 'Smokestacks' }, { id: 'tdoors', label: 'Open trailer' }, { id: 'jr', label: 'Launch Jr.' }, { id: 'lights', label: 'Lights' }, { id: 'inter', label: 'Interstate' }, { id: 'stop', label: 'Stop truck' }, { id: 'wreck', label: 'Crash!' }],
+  [{ id: 'arm', label: 'Swing arm away' }, { id: 'launch', label: 'Launch now', press: true }, { id: 'numrocket', label: 'Number rocket', press: true }],
+  [{ id: 'horn', label: 'Air horn', press: true }, { id: 'smoke', label: 'Smokestacks' }, { id: 'tdoors', label: 'Open trailer' }, { id: 'jr', label: 'Launch Jr.' }, { id: 'lights', label: 'Lights' }, { id: 'inter', label: 'Interstate' }, { id: 'stop', label: 'Stop truck' }, { id: 'wreck', label: 'Crash!' }, { id: 'dock', label: 'Load the truck', press: true }],
   [{ id: 'honk', label: 'Honk', press: true }, { id: 'plow', label: 'Plow' }, { id: 'spray', label: 'Spray' }, { id: 'moo', label: 'Animal sounds', press: true }, { id: 'cab', label: 'Open cab' }, { id: 'lights', label: 'Lights' }, { id: 'stop', label: 'Stop tractor' }],
   [],                          // the rover has no buttons of its own
   [{ id: 'use', label: 'Use it', press: true }, { id: 'hosp', label: 'Fly in the hospital', press: true }, { id: 'crew', label: 'Board the crew', press: true }, { id: 'inside', label: 'Sit inside' }, { id: 'door', label: 'Open door' }, { id: 'tail', label: 'Stop tail blades' }, { id: 'lights', label: 'Lights' }, { id: 'fhome', label: 'Fly home', press: true }, { id: 'name', label: 'Name this place', press: true }],
@@ -71,7 +75,7 @@ function startMorph(m) {
   if (m === 2) { S.trainT = 0; S.stationTravel = 0; }
   if (m === 4) { S.truckT = 0; }
   if (m === 5) { S.tractorT = 0; }
-  linked.heliReset(); linked.tankReset(); linked.raceReset(); linked.birdReset();
+  linked.heliReset(); linked.tankReset(); linked.raceReset(); linked.birdReset(); dockReset();
   S.on = { size: 'medium' }; buildActions(-1);
   if (reduceMotion) S.tt = S.plan.T;
   sfx.whirr(Math.min(S.plan.T, 2.5));
@@ -112,6 +116,7 @@ function caption() {
   if (S.plan.to === 10) return linked.birdCaption();
   if (S.plan.to === 2) return S.trainT < 2.5 ? 'All aboard at Jasper Junction!' : !S.on.stop && crossingCaption() ? crossingCaption() : S.on.stop ? (S.trainSpeed > 0.5 ? 'Brakes on, slowing down' : 'Stopped on the tracks') : S.trainSpeed < 5 ? 'Departing the station' : 'Chugging down the tracks';
   if (S.plan.to === 5) return S.tractorT < 1.5 ? 'Skyfly the tractor, ready for farm work!' : S.on.plow ? (plowCaption() || 'Skyfly plows the field for Jasper\'s farm') : S.tractorSpeed < 0.3 ? 'Skyfly is parked by the pasture' : 'Skyfly rolls down the farm lane past the animals';
+  if (dockOn()) return dockCaption();
   if (S.plan.to === 4) return S.truckT < 1.5 ? 'Big rig mode. Buckle up!' : S.on.wreck ? 'Wrecked! Press Crash! again to rebuild' : S.jrPhase === 2 ? 'Skyrender Jr. flies loops around the big rig' : S.jrPhase === 4 ? 'Jr. lines up and lands back in the trailer' : (S.blend.inter || 0) > 0.5 ? 'Rolling down Interstate 65 toward Exit 5' : 'Hauling Skyrender freight down the country road';
   if (S.on.march && S.on.size === 'big') return 'GIANT legs swing slowly, like a long pendulum';     // the robot's steps really do follow pendulum timing (game/robot.js)
   if (S.on.march && S.on.size === 'small') return 'Tiny legs swing fast, like a short pendulum';
@@ -211,6 +216,8 @@ function doAction(a, b) {
   if (a.id === 'moonland') linked.landAction('moon');
   if (a.id === 'rover') say(S.on.rover ? 'The rover wakes up! It lives on Mars and drives all by itself' : 'The rover stops and watches', 2.4);
   if (a.id === 'land') linked.landAction();
+  if (a.id === 'numrocket') showNumRocket(true);
+  if (a.id === 'dock') showDock();
   if (a.id === 'honk') { S.hop = 1; say('Beep beep!'); sfx.honk(); }
   if (a.id === 'moo') {                              // each press, the next animal speaks up and hops
     const [kind, line] = FARM_TALK[farmTalk++ % FARM_TALK.length];
@@ -363,6 +370,7 @@ function frame() {
   runTractor(dt, sdt, live); runPlowLife(dt, sdt);
 
   linked.runTruck(dt, sdt, live);       // the big rig drives (truck/truck.js)
+  runDock(dt);                          // the loading dock (learn/dock.js)
 
   // Everything on the ground slides past whatever is moving
   const groundSpeed = S.trainSpeed + S.truckSpeed + S.tractorSpeed + S.planeSpeed * (1 - air);
@@ -507,8 +515,10 @@ function frame() {
   }
   runWonder();                                    // I wonder: a question about where it is, and a clue (game/wonder.js)
   runStars();                                     // one star fact a night (game/stars.js)
+  runMachine(dt);                                 // the Number Machine (learn/machine.js)
+  runNumRocket(dt);                               // the number rocket (learn/numrocket.js)
   const text = caption();
-  if (stepLabel.textContent !== text) { stepLabel.textContent = text; voiceSize(); if (!settled() && S.pending === null) sfx.click(); }
+  if (stepLabel.textContent !== text) { dress(stepLabel, text); voiceSize(); if (!settled() && S.pending === null) sfx.click(); }
 
   const goal3 = _goal3.copy(center), mvr = linked.marsView(), rk = mvr.on ? sm(mvr.rk) : 0;   // on Mars, lean toward the rover while it works
   if (rk > 0) { goal3.x += (mvr.rx - goal3.x) * rk * mvr.follow; goal3.z += (mvr.rz - goal3.z) * rk * mvr.follow; }
@@ -555,7 +565,7 @@ function frame() {
     target3.z + rr * Math.sin(ph) * Math.cos(theta));
   if (linked.heliRoom()) linked.heliView().keep(camera.position);          // inside the hospital, stay inside its walls
   camera.lookAt(linked.heliLook(target3)); linked.raceEye(camera); linked.birdGlint(camera);
-  if (linked.cab.active) { linked.updateCabin(dt); renderer.render(linked.cabinScene, linked.cabinCam); } else if (linked.heliInside()) linked.drawHeli(); else if (linked.heliRoom()) linked.drawRoom(); else if (linked.marsView().on) { renderer.render(linked.marsView().scene, camera); linked.drawSnap(); } else { renderer.render(scene, camera); linked.drawMoonViews(); }
+  if (linked.cab.active) { linked.updateCabin(dt); renderer.render(linked.cabinScene, linked.cabinCam); } else if (linked.heliInside()) linked.drawHeli(); else if (linked.heliRoom()) linked.drawRoom(); else if (dockOn()) drawDock(); else if (linked.marsView().on) { renderer.render(linked.marsView().scene, camera); linked.drawSnap(); } else { renderer.render(scene, camera); linked.drawMoonViews(); }
   requestAnimationFrame(frame);
 }
 // Start the toy: called by main.js once every module is built and linked.
