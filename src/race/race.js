@@ -1,0 +1,355 @@
+import * as THREE from 'three';
+import { grass, groundSet, reduceMotion, scene, sun } from '../world/setup.js';
+import { birdSet, cloudSet, puff } from '../scenery/sky.js';
+import { scrollers } from '../scenery/nature.js';
+import { sfx } from '../audio/audio.js';
+import { S, c01, ease, rig, say, settled, sm } from '../game/state.js';
+import { quietly } from '../rig/rig.js';
+import { walkPose } from '../people/people.js';
+import { HALF, PIT, WALL, buildFriend, buildTrack } from './track.js';
+import { buildRaceControls } from './controls.js';
+
+// Jasper's idea: "Jasper said he would like a new car" (a race car). Skyrender becomes an open-wheel race car and drives
+// Jasper Raceway. The true things it plays with: a race car's wings are a plane's wings upside down, so the faster it
+// goes the harder the air pushes it onto the road; tires can only hold on so hard, so bends have to be taken slower;
+// gravel and walls of old tires stop a car that slides off, gently; the pit crew changes four tires in about two
+// seconds; a flap in the back wing opens on the straights; slick tires slip in the rain, and rain tires have grooves.
+// Built the first time he picks the race car; nothing else in the toy changes.
+const C = { go: false, brake: false, held: false, steer: 0, touched: false };
+const MZ = 1.55, VMAX = 24, G = Math.PI * 2;
+const r = { x: 0, z: 0, yaw: 0, v: 0, i: 0, off: 0, st: 0, wheel: 0, surf: 'road', slide: 0, roll: 0, pitch: 0, k: 0, t: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', rainK: 0, flapK: 0, draft: 0, squeal: 0, broke: 0, jack: 0, lap: 0, cheer: 0, yellow: 0, thumb: 0, seen: {} };
+let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null;
+const on = () => S.plan.to === 9;
+const driving = () => on() && settled() && !S.parkState;
+const fadeEl = () => document.getElementById('cabFade');
+const wrapA = a => ((a + Math.PI) % G + G) % G - Math.PI;
+function press(id, v) { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) b.setAttribute('aria-pressed', String(v)); }
+
+function build() {
+  quietly(() => {
+    T = buildTrack(MZ); ui = buildRaceControls(C);
+    puffs = []; for (let i = 0; i < 60; i++) { const m = new THREE.Mesh(puff, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); puffs.push({ m, t: 9, life: 1 }); }
+    const n = 220, pos = new Float32Array(n * 6), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { const x = Math.random() * 44 - 22, y = Math.random() * 16, z = Math.random() * 44 - 22; pos.set([x, y, z, x, y - 0.55, z], i * 6); }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); drops = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.5 })); drops.visible = false; drops.frustumCulled = false; scene.add(drops);
+    friends = [[0x3f6e9a, 7], [0x4d7a4a, 12], [0xc08a3a, 3]].map(([c, num], n2) => { const f = buildFriend(c, num); f.g.visible = false; T.set.add(f.g); return { ...f, i: 0, off: 0, want: 0, v: 0, n: n2, lap: 0 }; });
+    const tg = new THREE.TorusGeometry(0.36, 0.17, 6, 12), tm = new THREE.MeshStandardMaterial({ color: 0x232323, roughness: 0.95 }); debris = []; for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(tg, tm); m.castShadow = true; m.visible = false; T.set.add(m); debris.push({ m, vx: 0, vy: 0, vz: 0 }); }
+  });
+}
+function toStart(i = 0, off = 0) { const q = T ? T.at(i, off, {}) : { x: 0, z: 0, yaw: 0 }; Object.assign(r, { x: q.x, z: q.z, yaw: q.yaw, v: 0, i: T ? T.ix(i) : 0, off, st: 0, slide: 0, roll: 0, pitch: 0 }); }
+function raceReset() {
+  toStart(); Object.assign(r, { x: 0, z: 0, yaw: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', flapK: 0, draft: 0, broke: 0, jack: 0, lap: 0, yellow: 0, thumb: 0, surf: 'road' });
+  Object.assign(C, { go: false, brake: false, held: false, steer: 0, touched: false });
+  if (friends) for (const f of friends) f.g.visible = false;
+  if (debris) for (const d of debris) d.m.visible = false;
+  if (T) for (const l of T.lights) l.emissiveIntensity = 0;
+}
+
+// ---------- driving ----------
+// Grip: how hard the tires can pull the car around a bend. The wings add more the faster it goes.
+const tireGrip = () => S.on.rain ? (r.tires === 'rain' ? 0.88 : 0.55) : (r.tires === 'rain' ? 0.8 : 1);
+function surface(off) {
+  const a = Math.abs(off), p = T.P[r.i], s = Math.sign(off);
+  if (a <= HALF + 0.9) return 'road';
+  const z = T.zOf(r.i); if (Math.abs(p.x) < 3 && off > 0 && z > PIT.z0 && z < PIT.z3 && off < T.pitOff(z) + 3) return 'pit';
+  return p.bend === s && a < WALL + 1 ? 'gravel' : 'grass';
+}
+// steering itself: look a little way ahead along the road (or the pit lane) and aim there
+function pilot(off) {
+  const look = 5 + r.v * 0.55, q = T.at(r.i + look / T.step, typeof off === 'function' ? off(r.i + look / T.step) : off, {});
+  return Math.max(-1, Math.min(1, -wrapA(Math.atan2(q.x - r.x, q.z - r.z) - r.yaw) * 2.6));
+}
+function drive(dt) {
+  let go = C.go, brake = C.brake, steer = C.held ? C.steer : null;
+  const p = T.P[r.i], z = T.zOf(r.i);
+  if (r.auto) {                                         // the team drives it in to the pits
+    const a = r.auto; steer = null;
+    const line = i => { const zz = T.zOf(i); return a === 'pit' ? T.pitOff(zz) : 0; };
+    const inLane = Math.abs(p.x) < 3 && z > PIT.z0 - 24 && z < 0.5;
+    let want = p.vmax * 0.8 * (S.on.rain ? 0.8 : 1);
+    if (inLane) { want = Math.min(want, z > PIT.z0 + 6 ? 7 : 10); want = Math.min(want, Math.sqrt(Math.max(0, -z) * 2 * 5) + 0.3); }
+    go = r.v < want - 0.2; brake = r.v > want + 0.6; steer = pilot(line);
+    if (inLane && Math.abs(z) < 0.5 && r.v < 1.2) { r.v = 0; r.auto = null; startPit(false); return; }
+  } else if (steer === null && r.surf === 'pit' && r.off > 4) steer = r.v > 0.3 ? pilot(i => T.pitOff(T.zOf(i))) : 0;      // out along the pit lane
+  else if (steer === null) steer = r.v > 0.3 ? pilot(Math.max(-3.6, Math.min(3.6, r.off * 0.9))) : 0;
+  r.st += (steer - r.st) * Math.min(1, dt * 9);
+  // speed
+  const fast = VMAX + 3 * r.flapK + 2 * r.draft, g = tireGrip();
+  r.surf = surface(r.off);
+  const top = r.surf === 'road' || r.surf === 'pit' ? fast : r.surf === 'grass' ? 11 : 6;
+  if (go && !r.back) r.v += Math.max(-9, 8.5 * (1 - (r.v / top) ** 2)) * dt * (r.surf === 'gravel' ? 0.7 : 1);
+  else if (!brake) r.v -= Math.sign(r.v) * Math.min(Math.abs(r.v), (2 + Math.abs(r.v) * 0.06) * dt);
+  if (brake) { if (r.v > 0.05) { r.v = Math.max(0, r.v - 15 * Math.max(0.6, g) * dt); r.stopT = 0; } else { r.stopT = (r.stopT || 0) + dt; if (r.stopT > 0.35) r.v = Math.max(-4, r.v - 5 * dt); } } else if (go && r.v < 0) r.v = Math.min(0, r.v + 9 * dt);
+  if (r.surf === 'gravel') r.v -= Math.sign(r.v) * Math.min(Math.abs(r.v), (Math.abs(r.v) > 5 ? 13 : 0) * dt);
+  if (r.surf === 'grass' && r.v > 11) r.v -= 9 * dt;
+  // turning: as sharply as he asks, or as sharply as the tires can hold on
+  const ask = -r.st * Math.sign(r.v || 1) * Math.min(1.15, Math.abs(r.v) / 5.2), hold = (11 + 0.012 * r.v * r.v) * g * (r.surf === 'grass' ? 0.6 : 1) * (1 - 0.18 * r.flapK), most = hold / Math.max(2, Math.abs(r.v));
+  const turn = Math.max(-most, Math.min(most, ask)), over = Math.abs(ask) - most;
+  // only a real slide when the road needs more turn than the tires can give
+  const need = Math.abs(p.k) * Math.abs(r.v);
+  const sliding = over > 0.05 && need > most * 0.98 && r.v > 8;
+  r.slide += ((sliding ? 1 : 0) - r.slide) * Math.min(1, dt * 6);
+  r.yaw += turn * dt; r.roll += (turn * r.v * 0.0016 - r.roll) * Math.min(1, dt * 5);
+  const acc = (go ? 1 : 0) - (brake && r.v > 1 ? 1.4 : 0); r.pitch += (-acc * 0.008 - r.pitch) * Math.min(1, dt * 5);
+  r.x += Math.sin(r.yaw) * r.v * dt; r.z += Math.cos(r.yaw) * r.v * dt;
+  const was = r.i, n = T.nearest(r.x, r.z, r.i); r.i = n.i; r.off = n.off;
+  if (was > T.N * 0.9 && r.i < T.N * 0.1 && r.v > 0) { r.lap++; r.cheer = 4; if (!r.race) say(['A whole lap! The crowd cheers', 'Another lap around Jasper Raceway', 'Round and round! Hear the crowd?'][(r.lap - 1) % 3], 2.6); sfx.cheer(); }
+  if (was < T.N * 0.1 && r.i > T.N * 0.9 && r.v < 0) r.lap--;
+  // the tire wall, and the pit wall
+  const a = Math.abs(r.off), side = Math.sign(r.off), lim = p.bend === side ? WALL - 1.6 : 22;
+  if (a > lim) {
+    const q = T.at(r.i, side * lim, {}), into = Math.sin(r.yaw - q.yaw) * r.v * side;       // how fast it's going into the wall
+    if (p.bend === side && into > 4.5) { hitWall(side); return; }
+    r.x = q.x; r.z = q.z; r.off = side * lim; if (into > 0) { r.yaw += wrapA(q.yaw - r.yaw) * Math.min(1, dt * 6); if (r.v > 4) r.v -= 12 * dt; }
+    if (p.bend === side && r.bumpT !== 1) { r.bumpT = 1; sfx.thump(); }
+  } else r.bumpT = 0;
+  if (Math.abs(p.x) < 3 && z > -32 && z < 27 && r.off > 5.6 && r.off < 8 && !r.auto) { const keep = r.off < 6.8 ? 5.6 : 8; r.x += (keep - r.off) * p.tz; r.z -= (keep - r.off) * p.tx; r.off = keep; }
+  if (r.surf === 'gravel' || (r.surf === 'grass' && r.v > 6)) r.yellow = 3;
+  r.yellow = Math.max(0, r.yellow - dt);
+  // dust, spray and tire smoke
+  if (r.v > 5 && !reduceMotion) {
+    const back = () => [r.x - Math.sin(r.yaw) * 1.8 + (Math.random() - 0.5) * 1.6, r.z - Math.cos(r.yaw) * 1.8 + (Math.random() - 0.5) * 1.6];
+    if ((r.surf === 'gravel' || r.surf === 'grass') && Math.random() < dt * 22) emit('dust', ...back());
+    else if (r.slide > 0.4 && Math.random() < dt * 18) emit('smoke', ...back());
+    else if (r.rainK > 0.5 && Math.random() < dt * 20) emit('spray', ...back());
+  }
+  if (r.slide > 0.5 && (r.squeal -= dt) <= 0) { r.squeal = 1.4; sfx.squeal(); }
+  r.wheel += r.v * dt / 0.5;
+}
+function hitWall(side) {
+  const q = T.at(r.i, side * WALL, {}); r.crash = { t: 0, side, phase: 'hit', v: r.v }; r.auto = null; r.slide = 0; r.yellow = 8;
+  if (r.race) { r.race = null; S.on.race = false; press('race', false); }
+  sfx.crash();
+  debris.forEach((d, n) => { const a = q.yaw + (Math.random() - 0.5) * 3; d.m.visible = true; d.m.position.set(q.x + (Math.random() - 0.5) * 3, 0.4 + (n % 2) * 0.4, q.z + (Math.random() - 0.5) * 3); d.vx = Math.sin(a) * (2 + Math.random() * 4); d.vz = Math.cos(a) * (2 + Math.random() * 4); d.vy = 3 + Math.random() * 4; d.spin = Math.random() * 6; });
+  for (let n = 0; n < 10; n++) emit('dust', r.x + (Math.random() - 0.5) * 3, r.z + (Math.random() - 0.5) * 3);
+  say('Into the tire wall! The tires squash and soak up the bump, and the halo and belts keep the driver safe', 3);
+}
+function runCrash(dt) {
+  const c = r.crash; c.t += dt;
+  if (c.phase === 'hit') {
+    r.v *= 1 - Math.min(1, dt * 7); r.x -= Math.sin(r.yaw) * Math.max(0, 0.5 - c.t) * 5 * dt; r.z -= Math.cos(r.yaw) * Math.max(0, 0.5 - c.t) * 5 * dt; r.yaw += c.side * Math.max(0, 1 - c.t) * 1.4 * dt; r.broke = Math.min(1, r.broke + dt * 4);
+    r.thumb = c.t > 1.4 ? 1 : 0;
+    if (c.t > 4.6) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
+  } else if (c.phase === 'fade' && c.t > 0.5) { r.crash = null; r.thumb = 0; const q = T.at(T.nearest(0, 0).i, PIT.off, {}); Object.assign(r, { x: q.x, z: q.z, yaw: 0, v: 0, off: PIT.off }); r.i = T.nearest(r.x, r.z).i; for (const d of debris) d.m.visible = false; fadeEl().style.opacity = '0'; startPit(true); }
+}
+function emit(kind, x, z) {
+  const p = puffs.find(q => q.t >= q.life); if (!p) return;
+  const big = kind === 'dust' ? 0.3 : 0.22;
+  Object.assign(p, { t: 0, life: kind === 'spray' ? 0.7 : 1.1, x, y: 0.2, z, vx: (Math.random() - 0.5) * 1.5, vy: kind === 'spray' ? 2 : 1, vz: (Math.random() - 0.5) * 1.5, big: big * (0.7 + Math.random() * 0.6), a: kind === 'dust' ? 0.5 : 0.35 });
+  p.m.material.color.setHex(kind === 'dust' ? 0xcbb88d : kind === 'spray' ? 0xdfe8ee : 0xf0f0ee); p.m.visible = true;
+}
+function runPuffs(dt) {
+  for (const p of puffs) { if (p.t >= p.life) { p.m.visible = false; continue; } p.t += dt; const u = p.t / p.life; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.m.position.set(p.x - r.x, p.y, p.z - r.z + MZ); const s = p.big * (1 + u * 2.6); p.m.scale.set(s, s * 0.7, s); p.m.material.opacity = p.a * Math.min(1, u * 6) * (1 - u); }
+  for (const d of debris) if (d.m.visible) { d.vy -= 9.8 * dt; const m = d.m; m.position.x += d.vx * dt; m.position.y += d.vy * dt; m.position.z += d.vz * dt; if (m.position.y < 0.2) { m.position.y = 0.2; d.vy = Math.abs(d.vy) * 0.4; d.vx *= 0.7; d.vz *= 0.7; d.spin *= 0.6; } m.rotation.x += d.spin * dt; m.rotation.z += d.spin * 0.7 * dt; }
+}
+
+// ---------- the pit stop: the crew runs in, the car goes up on two jacks, four tires off, four tires on ----------
+const SPOTS = [[2.75, -1.8], [-2.75, -1.8], [2.75, 1.8], [-2.75, 1.8], [0, 4.3], [0, -3.7], [1.2, 5.3]];      // by each wheel, front and back jacks, the stop sign
+function startPit(fix) { r.pit = { t: 0, fix }; C.go = C.brake = false; r.v = 0; sfx.latch(); say(fix ? 'In the pits, the crew fixes everything: a new nose, a new wing, four new tires' : 'Pit stop! Every person has one job, and they all do it at the same time', 4); }
+function runPit(dt) {
+  const p = r.pit, t0 = p.t; p.t += dt; const at = x => t0 < x && p.t >= x;
+  r.jack += ((p.t > 1.1 && p.t < 4.0 ? 1 : 0) - r.jack) * Math.min(1, dt * 9); r.yaw *= 1 - Math.min(1, dt * 4); r.st *= 1 - Math.min(1, dt * 4);
+  r.x += (PIT.off - r.x) * Math.min(1, dt * 3); r.z *= 1 - Math.min(1, dt * 3);
+  p.off = p.t < 1.4 ? 0 : p.t < 2.1 ? sm((p.t - 1.4) / 0.7) : p.t < 2.8 ? 1 : p.t < 3.5 ? 1 - sm((p.t - 2.8) / 0.7) : 0;       // how far off the wheels are
+  if (at(1.1)) sfx.hydraulic(); if (at(1.35) || at(3.4)) sfx.wheelGun(); if (at(4.0)) sfx.lock();
+  if (at(2.4)) { r.tires = S.on.rain ? 'rain' : 'slick'; if (p.fix) r.broke = 0; }
+  if (at(4.3)) { say(p.fix ? 'Good as new! The crew points: go, go, go!' : r.tires === 'rain' ? 'Rain tires on! Their grooves squeeze the water out of the way' : 'Four new tires! A real crew does this in about two seconds. Go, go, go!', 4); sfx.ding(); }
+  if (p.t > 5.2) { r.pit = null; r.x = PIT.off; }
+}
+function runCrew(dt) {
+  const p = r.pit, k = p ? (p.t < 4.2 ? sm(c01(p.t / 0.9)) : 1 - sm(c01((p.t - 4.2) / 0.9))) : 0;
+  T.crew.forEach((m, n) => {
+    const [sx, sz] = SPOTS[n], hx = PIT.off + 5.2, hz = -5 + n * 1.5, x = hx + (PIT.off + sx - hx) * k, z = hz + (sz - hz) * k;
+    const busy = p && k > 0.98; m.position.set(x, 0, z); m.rotation.y = k > 0.02 && k < 0.98 ? Math.atan2((PIT.off + sx - hx) * (p && p.t < 4.2 ? 1 : -1), (sz - hz) * (p && p.t < 4.2 ? 1 : -1)) : busy ? Math.atan2(-sx || 0.001, n === 6 ? -1 : n > 3 ? -sz : 0) : -Math.PI / 2;
+    if (n === 6 && busy) m.rotation.y = Math.PI;
+    walkPose(m, r.t * 11 + n, k > 0.02 && k < 0.98 ? 1 : 0);
+    if (busy && n < 6) { m.userData.arms[0].rotation.x = m.userData.arms[1].rotation.x = -1.2 + Math.sin(r.t * 20 + n) * 0.12; }
+    if (n === 6) m.userData.arms[0].rotation.x = m.userData.arms[1].rotation.x = -1.4;
+  });
+}
+
+// ---------- racing friends: five red lights come on, and when they all go out, go! ----------
+const GRID = [[2.4, -2], [-2.4, -9], [2.4, -16], [-2.4, -23]], LAPS = 2;
+function startRace() {
+  r.home = 'grid'; r.homeT = 0; fadeEl().style.opacity = '1'; S.on.flap = false; press('flap', false);
+}
+function lineUp() {
+  friends.forEach((f, n) => { f.g.visible = true; f.i = T.ix(T.N + GRID[n][1]); f.p = GRID[n][1]; f.off = f.want = GRID[n][0]; f.v = 0; f.done = false; });
+  toStart(T.N + GRID[3][1], GRID[3][0]); r.auto = null; r.crash = r.pit = null; r.lap = -1;
+  r.race = { phase: 'lights', t: 0, lit: 0 }; say('Everyone lines up. Five red lights come on, one at a time. When they all go out, go!', 5);
+}
+function runRace(dt) {
+  const R = r.race; if (!R) return;
+  R.t += dt;
+  if (R.phase === 'lights') {
+    const lit = Math.min(5, Math.max(0, Math.floor(R.t - 1.6))); if (lit > R.lit) { R.lit = lit; sfx.beep(false); }
+    const out = R.t > 8.2; T.lights.forEach((l, n) => { l.emissiveIntensity = !out && n < lit ? 2.4 : 0; });
+    if (out) { R.phase = 'go'; R.t = 0; sfx.beep(true); sfx.cheer(); r.cheer = 4; say('Lights out! GO!', 2.2); }
+  }
+  const mine = r.lap * T.N + r.i;
+  if (R.phase === 'go' && mine >= LAPS * T.N) {
+    R.phase = 'done'; R.t = 0; r.cheer = 8; sfx.cheer(); const ahead = friends.filter(f => f.p >= LAPS * T.N).length;
+    say(ahead === 0 ? 'The checkered flag! Across the line first. The whole crowd waves' : 'The checkered flag! The racers wave to each other: good race!', 5);
+  }
+  for (const f of friends) {
+    const P = T.P[T.ix(f.p)], gap = mine - f.p;               // gap: how far behind him this friend is
+    let want = R.phase === 'lights' ? 0 : Math.min(VMAX - 1.5 + f.n * 0.4, P.vmax) * (0.86 + 0.03 * f.n) * (S.on.rain ? 0.8 : 1); if (R.phase === 'done') want *= 0.6;
+    // friends leave room: they steer around, and never bump into anyone
+    f.want = [1.8, -1.8, 0][f.n];
+    for (const o of [{ p: mine, off: r.off, v: r.v }, ...friends]) { if (o === f) continue; const d = o.p - f.p; if (Math.abs(d) < 9 && Math.abs(o.off - f.off) < 2.8) f.want = o.off > 0.5 ? Math.min(f.want, o.off - 3.2) : Math.max(f.want, o.off + 3.2); if (d > 0 && d < 7 && Math.abs(o.off - f.off) < 2.2) want = Math.min(want, Math.max(0, o.v - 0.5)); }
+    f.want = Math.max(-4, Math.min(4, f.want));
+    f.v += Math.max(-14 * dt, Math.min(7 * dt, want - f.v)); f.p += f.v * dt / T.step; f.off += Math.max(-2.2 * dt, Math.min(2.2 * dt, f.want - f.off)) * Math.min(1, f.v / 4);
+    const fi = Math.floor(f.p), u = f.p - fi, a = T.at(fi, f.off, {}), b = T.at(fi + 1, f.off, {}); f.g.position.set(a.x + (b.x - a.x) * u, 0.02, a.z + (b.z - a.z) * u); f.g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    for (const w of f.wheels) w.rotation.x += f.v * dt / 0.5;
+  }
+  // he can't drive through a friend either: close behind, he slows to match
+  for (const f of friends) { const d = f.p - mine; if (d > 0 && d < 5.4 && Math.abs(f.off - r.off) < 1.9 && r.v > f.v) r.v = Math.max(f.v - 0.5, 0); }
+  // tucked in close behind another car, there's less air to push: that's drafting
+  const tow = friends.some(f => { const d = f.p - mine; return d > 5 && d < 17 && Math.abs(f.off - r.off) < 1.8 && f.v > 8; }); r.draft += ((tow ? 1 : 0) - r.draft) * Math.min(1, dt * 2);
+}
+function endRace() { r.race = null; r.draft = 0; for (const f of friends) f.g.visible = false; for (const l of T.lights) l.emissiveIntensity = 0; say('The racing friends wave and drive home', 2.4); }
+
+// ---------- buttons ----------
+function goHome(why) { if (r.home) return; r.home = why; r.homeT = 0; fadeEl().style.opacity = '1'; }
+function runHome(dt) {
+  if (!r.home) return;
+  r.homeT += dt;
+  if (r.homeT > 0.45 && r.homeT - dt <= 0.45) { const keep = r.home; if (keep === 'grid') lineUp(); else { const tires = r.tires; raceReset(); if (keep === 'button') r.tires = tires; S.on.race = false; press('race', false); } r.home = keep; r.homeT = 0.46; fadeEl().style.opacity = '0'; }
+  if (r.homeT > 0.9) { if (r.home === 'button') say('Back on the start line', 2); r.home = null; }
+}
+function raceAct(id) {
+  if (!driving() || r.home || S.pending !== null) return;
+  if (id === 'race') { if (S.on.race) { if (r.crash || r.pit) { S.on.race = false; press('race', false); say('In a moment! The crew is busy', 2); } else startRace(); } else if (r.race) endRace(); }
+  if (id === 'pit' && !r.pit && !r.crash) { if (r.auto === 'pit') { r.auto = null; say('Back out on the track', 1.8); } else if (Math.abs(r.x - PIT.off) < 1.2 && Math.abs(r.z) < 2) { r.v = 0; startPit(false); } else { r.auto = 'pit'; say('The team calls on the radio: box, box! That means come in to the pits', 3.4); sfx.quindar(); } }
+  if (id === 'flap') { sfx.hydraulic(); say(S.on.flap ? 'The wing flap opens, so air slips through. Faster on the straights, but less grip in the bends' : 'The flap shuts. The air pushes the car down again, so the tires grip', 4); }
+  if (id === 'rain') say(S.on.rain ? (r.tires === 'rain' ? 'Rain! These grooved tires can handle it' : 'Rain! Smooth tires slip on a wet road. Slow down, or make a pit stop for rain tires') : 'The rain stops, and the road dries out', 4.4);
+  if (id === 'eye') say(S.on.eye ? 'Riding along! Real race cars carry a little camera up here, behind the driver\'s head' : 'Watching from outside', 3);
+  if (id === 'rhome') { if (atStart()) say('We are on the start line', 1.6); else goHome('button'); }
+}
+const atStart = () => Math.hypot(r.x, r.z) < 0.1 && Math.abs(wrapA(r.yaw)) < 0.01 && Math.abs(r.v) < 0.01;
+
+function raceCaption() {
+  if (r.home) return r.home === 'grid' ? 'To the starting grid' : 'Back to the start line';
+  if (r.crash) return r.crash.t > 1.4 ? 'The driver gives a thumbs up: I\'m OK!' : 'Into the soft tire wall!';
+  if (r.pit) return r.pit.t < 1.1 ? 'The crew runs in' : r.pit.t < 2.2 ? 'Up on the jacks. Old tires off!' : r.pit.t < 4 ? 'New tires on!' : 'Down, and go!';
+  if (r.auto === 'pit') return Math.abs(T.P[r.i].x) < 3 && T.zOf(r.i) > PIT.z0 && T.zOf(r.i) < 2 ? 'In the pit lane everyone drives slowly, to keep the crew safe' : 'Coming in to the pits. The team is ready';
+  if (r.race && r.race.phase === 'lights') return r.race.lit < 1 ? 'Ready on the grid' : r.race.lit < 5 ? 'Wait for it...' : 'All five! Get ready';
+  const p = T ? T.P[r.i] : { k: 0, x: 0 };
+  if (r.surf === 'gravel' && r.v > 1) return 'Off into the gravel! It drags on the tires and slows the car down, to keep it safe';
+  if (r.surf === 'gravel') return 'Stuck in the gravel? Hold Go, and it crawls out';
+  if (r.surf === 'grass' && Math.abs(r.off) > HALF + 2) return 'Grass is slippery for race tires. Steer back to the road';
+  if (r.slide > 0.4) return S.on.rain && r.tires !== 'rain' ? 'Sliding! Smooth tires can\'t grip a wet road' : 'Too fast! The tires can\'t hold on, so it slides wide. Brake before the bend';
+  if (r.draft > 0.5) return 'Drafting! Tucked in behind, the other car pushes the air out of the way for you';
+  if (r.v < -0.3) return 'Backing up';
+  if (Math.abs(r.v) < 0.3) { if (Math.abs(r.x - PIT.off) < 2 && Math.abs(r.z) < 4) return 'Hold Go to leave the pits'; return r.lap || r.i > 4 ? 'Hold Go to drive' : 'Race car mode! Hold Go. Turn the wheel if you want to steer'; }
+  if (r.race && r.race.phase === 'done') return 'What a race! One more easy lap to cool down';
+  if (S.on.rain && r.tires === 'rain') return 'The grooves in rain tires squeeze the water out of the way';
+  if (C.brake) return 'Braking! All that speed turns into heat in the brakes';
+  // the road ahead
+  let next = 0; for (let j = 6; j < 34; j += 2) { const k = T.P[T.ix(r.i + j)]; if (k.vmax < r.v - 2.5) { next = j; break; } }
+  if (next) return 'A bend is coming. Ease off Go, or tap Brake';
+  if (Math.abs(p.k) > 0.02) return 'The wings push the car down, so the tires can hold on around the bend';
+  if (S.on.flap && r.v > 18) return 'Flap open, air slipping through. Top speed!';
+  if (r.v > 19) return ['Zoom! Its wings are a plane\'s wings, upside down: they push it onto the road', 'So fast! The air pushes down harder and harder, like a giant hand'][Math.floor(r.t / 8) % 2];
+  return Math.abs(p.x) < 3 && Math.abs(T.zOf(r.i)) < 40 ? 'Past the grandstand!' : 'Out on the track. Let go of the wheel and it steers itself';
+}
+
+// ---------- every frame ----------
+// trees and hills that would be standing on the track sink out of the way, and come back afterwards
+function sink(k) {
+  if (k > 0 && !sunk) { sunk = scrollers.filter(s => { const o = s.obj, w = o.type === 'Group' || o.scale.x < 3 ? 2 : Math.max(o.scale.x, o.scale.z), x = o.position.x, z = o.position.z - MZ, R = w + 22; return (x > -32 && x < 30 && Math.abs(z) < 50) || T.P.some((p, i) => i % 3 === 0 && (p.x - x) ** 2 + (p.z - z) ** 2 < R * R); }).map(s => ({ o: s.obj, y: s.obj.position.y })); }
+  if (sunk) { for (const q of sunk) { q.o.position.y = q.y - 24 * sm(k); q.o.visible = k < 0.99; } if (k === 0) sunk = null; }
+}
+let moved = false;
+function runRaceCar(dt, sdt, live) {
+  if (on() && !T) build();
+  if (!T) return;
+  if (on() && !settled()) raceReset();
+  r.t += dt;
+  const want = on() && !S.parkState ? 1 : 0, playing = on() && live;
+  if (S.pending !== null && on() && !r.home && S.raceAway) goHome('pending');
+  runHome(dt);
+  if (playing && !r.home) {
+    ui.readKeys(dt);
+    if (r.crash) runCrash(sdt); else if (r.pit) runPit(sdt); else if (r.race && r.race.phase === 'lights') { r.v = 0; } else drive(sdt);
+    runRace(sdt);
+  }
+  if (!on()) r.v = 0;
+  r.rainK += ((on() && S.on.rain ? 1 : 0) - r.rainK) * Math.min(1, dt * 1.5); r.flapK += ((on() && S.on.flap ? 1 : 0) - r.flapK) * Math.min(1, dt * 5);
+  S.raceSpeed = on() ? Math.abs(r.v) : 0;
+  S.raceAway = on() && settled() && !S.parkState && (!!r.home || !atStart() || !!r.pit || !!r.crash || !!r.race);
+  // the track rises up out of the grass
+  const vk = settled() ? want : want * ease(c01(S.tt / S.plan.T));
+  r.k += (vk - r.k) * Math.min(1, dt * 2.2); if (r.k < 0.002 && !want) r.k = 0; if (r.k > 0.998 && want) r.k = 1;
+  T.set.visible = r.k > 0.002; T.set.scale.y = Math.max(0.001, sm(r.k));
+  if (r.k > 0 || sunk) sink(r.k);
+  if (T.set.visible) {
+    const gx = on() ? r.x : 0, gz = on() ? r.z : 0; moved = true;
+    groundSet.position.x = -gx; groundSet.position.z = -gz; grass.position.x = gx; grass.position.z = gz;
+    cloudSet.position.x = -gx * 0.3; cloudSet.position.z = -gz * 0.3; birdSet.position.x = -gx * 0.6; birdSet.position.z = -gz * 0.6;
+    runCrew(dt);
+    r.cheer = Math.max(0, r.cheer - dt); const near = Math.hypot(r.x - T.stand.x, r.z - T.stand.z) < 60;
+    if (near || r.cheer > 0) T.seat(r.t, Math.min(1, r.cheer) * 0.8 + (near && r.v > 8 ? 0.35 : 0));
+    for (const m of T.marshals) { const wave = r.yellow > 0; m.p.userData.arms[1].rotation.x = wave ? -2.5 + Math.sin(r.t * 8) * 0.5 : -0.3; m.fl.visible = wave; }
+    T.road.roughness = 0.95 - 0.6 * r.rainK; T.road.color.setHex(0x55575a).multiplyScalar(1 - 0.35 * r.rainK);
+  } else if (moved) { moved = false; groundSet.position.x = groundSet.position.z = grass.position.x = grass.position.z = cloudSet.position.x = cloudSet.position.z = birdSet.position.x = birdSet.position.z = 0; }
+  // rain falls around the car (and past it, when it's going fast)
+  drops.visible = r.rainK > 0.05;
+  if (drops.visible) { drops.material.opacity = 0.5 * r.rainK; const a = drops.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 6) { let y = a[i + 1] - 15 * dt; if (y < 0) y += 16; a[i + 1] = y; a[i + 4] = y - 0.55; } drops.geometry.attributes.position.needsUpdate = true; sun.intensity *= 1 - 0.45 * r.rainK; }
+  if (puffs) runPuffs(dt);
+  const show = playing && S.pending === null && !r.home && !r.crash && !r.pit && r.auto === null;
+  ui.draw(show, { steer: r.st, back: r.v < 0.1 && r.surf !== 'road' });
+  const busy = on() && (!!r.crash || !!r.pit); if (busy || r.wasBusy) { document.body.classList.toggle('busy', busy); r.wasBusy = busy; }
+  if (on()) {
+    const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
+    set('race', b => { const t = S.on.race ? 'Stop racing' : 'Race friends'; if (b.textContent !== t) b.textContent = t; });
+    set('pit', b => { const t = r.auto === 'pit' ? 'Stay out' : 'Pit stop'; if (b.textContent !== t) b.textContent = t; b.hidden = !!(r.race && r.race.phase === 'lights'); });
+    set('rhome', b => { b.hidden = atStart() || !!r.race; });
+  }
+}
+// after the rig is posed: wheels steer and spin, the wing flap tips, the driver looks into the bend
+function racePose() {
+  const R = rig.race; if (!R) return;
+  if (!on() || !T || !settled()) { R.head.rotation.y = 0; R.wheel.rotation.z = 0; R.arm.visible = false; for (const f of R.flaps) f.rotation.x = -0.5; R.rain.emissiveIntensity = 0.4; for (const t of R.tires) t.tread.visible = false; return; }
+  for (const h of R.steer) h.rotation.y -= r.st * 0.42;
+  R.head.rotation.y = -r.st * 0.5; R.wheel.rotation.z = -r.st * 1.3;
+  for (const f of R.flaps) f.rotation.x = -0.5 + 0.5 * r.flapK;
+  R.rain.emissiveIntensity = r.rainK > 0.4 ? (Math.sin(r.t * 14) > 0 ? 2.6 : 0.2) : 0.4;                   // the flashing red rain light at the back
+  R.compound.color.setHex(r.tires === 'rain' ? 0x2f6aa8 : 0xb3312b); for (const t of R.tires) t.tread.visible = r.tires === 'rain';
+  R.arm.visible = r.thumb > 0; R.arm.rotation.z = -0.5; if (r.thumb > 0) R.arm.rotation.x = Math.sin(r.t * 6) * 0.15;
+  const off = r.pit ? r.pit.off || 0 : 0; if (off > 0) for (const t of R.tires) t.hub.position.x += t.s * 0.9 * off;
+  const w = ease(r.broke); if (w > 0) { R.wing.rotation.z += 0.5 * w; R.wing.rotation.x -= 0.5 * w; R.wing.position.y -= 0.25 * w; for (const q of R.front) { q.j.rotation.z += q.s * 0.45 * w; q.j.position.z -= 0.35 * w; } rig.head.rotation.y += 0.35 * w; rig.head.position.x += 0.12 * w; const hub = R.tires[2].hub; hub.rotation.z += 0.5 * w; hub.position.x += 0.35 * w; }
+}
+const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _v = new THREE.Vector3();
+let flyerRef = null;
+function placeRace(flyer) {
+  flyerRef = flyer;
+  if (!T || !on()) return;
+  flyer.rotation.order = 'YXZ'; _e.set(r.pitch, r.yaw, r.roll); _v.set(0, 0, MZ).applyEuler(_e);
+  flyer.rotation.x += r.pitch; flyer.rotation.y += r.yaw; flyer.rotation.z += r.roll;
+  const lift = 0.04 + 0.36 * r.jack, buzz = r.v > 10 && !reduceMotion ? Math.sin(r.t * 47) * 0.008 : 0;
+  flyer.position.x -= _v.x; flyer.position.y += lift + buzz; flyer.position.z += MZ - _v.z;
+  for (const d of rig.drivers) d.w.rotation.x = r.wheel + d.phase;
+  flyer.updateMatrixWorld();
+}
+function raceView() {
+  const up = driving() && !!T;
+  if (!up) return { on: false, zoom: 0 };
+  if (r.pit) return { on: true, chase: true, yaw: r.yaw, theta: -0.75, phi: 1.1, zoom: 0.25 };
+  if (r.crash) return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + 0.8, phi: 1.1, zoom: 0.2 };
+  const go = r.v > 1.5;
+  if (r.race && r.race.phase === 'lights') return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + Math.PI - 0.05, phi: 1.4, zoom: 0.35, quick: 1.6 };      // looking up at the five lights
+  return { on: true, chase: go, yaw: r.yaw, theta: r.yaw + Math.PI - 0.12, phi: 1.2, zoom: 0.12 * c01(r.v / 20), quick: 1.6 };
+}
+// ride along: real race cars carry a little camera on top, just behind the driver's head, looking out over the nose
+const _p = new THREE.Vector3();
+let fov0 = null;
+function raceEye(camera) {
+  const ride = driving() && T && S.on.eye && !r.pit && !r.crash && !r.home && flyerRef;
+  if (!ride) { if (fov0 !== null) { camera.fov = fov0; fov0 = null; camera.updateProjectionMatrix(); } return; }
+  if (camera.fov !== 60) { fov0 = camera.fov; camera.fov = 60; camera.updateProjectionMatrix(); }
+  _p.set(0, 1.5 + rig.bot.position.y, 0.7).applyMatrix4(flyerRef.matrixWorld); camera.position.copy(_p);
+  _p.set(-r.st * 1.5, 0.35 + rig.bot.position.y, 9).applyMatrix4(flyerRef.matrixWorld); camera.lookAt(_p);
+}
+
+window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible })) : []; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; } };
+export { placeRace, raceAct, raceCaption, raceEye, racePose, raceReset, raceView, runRaceCar };

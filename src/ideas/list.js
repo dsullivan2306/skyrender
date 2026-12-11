@@ -32,4 +32,6 @@ export const IDEAS = [
     when: '2026-12-06', what: 'Drive off the edge of Lookout Trail: the tank slides down, crashes (everyone is safe), and goes into Jasper Hospital to get fixed' },
   { words: 'Whenever the tank is close to the ground and it fallsoff!it will not go in the hospital only high',
     when: '2026-12-10', what: 'Fall off Lookout Trail below the HIGH UP sign and it\u2019s just a bump: keep driving! Only a high fall goes to the hospital' },
+  { words: 'Jasper said he would like a new car and a new bird',
+    when: '2026-12-10', what: 'Tap Race car and drive Jasper Raceway: pit stops, rain, and racing friends. Tap Bird to be a hummingbird in a giant garden, and call the blue jay' },
 ];

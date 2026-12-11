@@ -59,6 +59,15 @@ results.push(await measure('Tank', async () => {                          // dri
   await page.tap('[data-mode="8"]'); await page.waitForTimeout(9000);
   await page.evaluate(() => { const g = window.__tank; g.place(-10, -2, -Math.PI / 2); Object.assign(g.C, { L: 0.9, R: 0.75 }); });
 }));
+results.push(await measure('Race car', async () => {                      // racing friends, in the rain
+  await page.tap('[data-mode="9"]'); await page.waitForTimeout(9000);
+  await page.getByRole('button', { name: 'Rain', exact: true }).tap(); await page.getByRole('button', { name: 'Race friends', exact: true }).tap(); await page.waitForTimeout(10000);
+  await page.evaluate(() => { window.__race.C.go = true; });
+}));
+results.push(await measure('Hummingbird', async () => {                   // flying, with the blue jay around
+  await page.tap('[data-mode="10"]'); await page.waitForTimeout(12000);
+  await page.getByRole('button', { name: 'Call the blue jay', exact: true }).tap(); await page.evaluate(() => { const g = window.__bird; g.place(4, 8, 0); Object.assign(g.C, { sx: 0.6, sy: 0.4 }); });
+}));
 results.push(await measure('Airport inside', async () => { await page.tap('[data-mode="0"]'); await page.waitForTimeout(3500); await page.getByRole('button', { name: 'Go inside airport', exact: true }).tap(); }));
 results.push(await measure('Space, astronauts', async () => {             // the telescope window and the photo draw the scene again
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(17000);           // a fresh start: plane mode takes off by itself

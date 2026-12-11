@@ -7,7 +7,10 @@
 // 'heli' is the helicopter (Jasper's idea). Its mode button is number 7.
 // 'tank' is the tank (Jasper's idea too), mode button 8. It starts from Skyfly's rover shape: a joint with a rover pose
 // and no tank pose takes the rover pose in tank mode too, and the rover's move-last and move-first rules apply to it.
-const MODES = ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'rover', 'heli', 'tank'];
+// 'race' is the race car (Jasper's idea), mode button 9. Its side pods swing forward like the rover's, so those same
+// move-last and move-first rules apply to it, but every pose it needs is written out (or borrowed by name).
+// 'bird' is the hummingbird (from the same idea), mode button 10 (key 0).
+const MODES = ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'rover', 'heli', 'tank', 'race', 'bird'];
 
 // three.js names every part it makes with Math.random. Parts made inside quietly() use their own numbers instead,
 // so adding them doesn't change anything random that's built afterwards (and the exact-screenshot tests stay exact).
@@ -216,13 +219,13 @@ function buildRig(THREE, tex) {
     }
     return t;
   };
-  const driverSet = (parent, s, pivot, label, truckZ, truckLabel, tr, rv) => {
+  const driverSet = (parent, s, pivot, label, truckZ, truckLabel, tr, rv, rc) => {
     const tk = truckZ == null ? {} : { truck: { p: [s * 0.3, -0.5, truckZ] } };
     const tt = tr ? { tractor: { p: tr.hg } } : {};
     const rh = rv ? { rover: { p: rv.hg } } : {};
-    const hg = J(parent, pivot, { kind: 'acc', ord: 1, train: { p: [s * 0.06, -0.5, 0] }, ...tk, ...tt, ...rh, say: { train: label, truck: truckLabel || null, tractor: tr ? tr.label : null, rover: rv ? rv.label : null } });
+    const hg = J(parent, pivot, { kind: 'acc', ord: 1, train: { p: [s * 0.06, -0.5, 0] }, ...tk, ...tt, ...rh, ...(rc ? { race: { p: rc.hg } } : {}), say: { train: label, truck: truckLabel || null, tractor: tr ? tr.label : null, rover: rv ? rv.label : null, race: rc ? rc.label : null } });
     hg.add(box(0.07, 0.5, 0.22, M.iron));
-    const wj = J(hg, [0, 0, 0], { kind: 'acc', ord: 1, train: { p: [0, -0.49, 0] }, ...(truckZ == null ? {} : { truck: { p: [s * 0.25, -0.49, 0] } }), ...(tr ? { tractor: { p: tr.wj } } : {}), ...(rv ? { rover: { p: [0, -0.49, 0] } } : {}) });
+    const wj = J(hg, [0, 0, 0], { kind: 'acc', ord: 1, train: { p: [0, -0.49, 0] }, ...(truckZ == null ? {} : { truck: { p: [s * 0.25, -0.49, 0] } }), ...(tr ? { tractor: { p: tr.wj } } : {}), ...(rv ? { rover: { p: [0, -0.49, 0] } } : {}), ...(rc ? { race: { p: [s * 0.1, -0.1, 0] } } : {}) });
     const w = driverWheel(s, s > 0 ? 0 : H);          // left and right cranks set a quarter turn apart, like a real engine
     wj.add(w);
     if (tr) tractorTire(w, s, tr.R, tr.tube, tr.tireLabel);
@@ -278,14 +281,19 @@ function buildRig(THREE, tex) {
   const RV = { dx: 0.6, y: -0.55, z: [0.3, 1.75, 3.2] };
   // Helicopter: how far the wings sweep on the roof, where the engines and tail sit
   const HE = { psi: 1.22, wz: 0.62, ex: 0.099, ez: 0.27, fin: -2.95, stab: -1.15 };
+  // Race car: where the front and back wheels sit, and how the wings turn over to make the floor
+  const RC = { zf: 3.35, zr: -0.25, th: 1.384 };
   let stackJ = null;
+  const stabs = [], engs = [];
+  // Hummingbird: how far back its wings fold when it sits
+  const BI = { fold: 1.15 };
 
   // =====================================================================
   // ROOT (hip line of the fuselage). Rears up for robot and rocket, lies flat for plane and train.
   // =====================================================================
   const root = J(bot, [0, 0, 0], {
-    robot: { r: [-H, 0, 0] }, rocket: { r: [-H, 0, 0] }, ord: 0,
-    say: { robot: 'Nose lifts, the whole plane rears up onto its tail', plane: 'Body levels out', truck: 'Body levels out onto the road', train: 'Body lies down flat on the rails', rocket: 'Swings upright onto the launch pad' }
+    robot: { r: [-H, 0, 0] }, rocket: { r: [-H, 0, 0] }, bird: { r: [-0.75, 0, 0] }, ord: 0,
+    say: { bird: 'The body tips up, the way a hummingbird hovers',  robot: 'Nose lifts, the whole plane rears up onto its tail', plane: 'Body levels out', truck: 'Body levels out onto the road', train: 'Body lies down flat on the rails', rocket: 'Swings upright onto the launch pad' }
   });
 
   // ---------- torso (wing box) ----------
@@ -313,7 +321,7 @@ function buildRig(THREE, tex) {
   // Main gear (down in plane mode) and its bay doors, which open only while the wheels pass through
   for (const s of [1, -1]) {
     const g = named.gear[named.gear.push(null) - 1] = J(root, [s * 0.35, -0.15, 0.9], {
-      kind: 'acc', ord: 0, stow: { r: [H, 0, 0] }, robot: { r: [H, 0, 0] }, train: { r: [H, 0, 0] }, rocket: { r: [H, 0, 0] }, truck: { p: [s * 0.4, -0.15, -3.8], r: [0, 0, 0] }, rover: 'stow', heli: 'stow',
+      kind: 'acc', ord: 0, stow: { r: [H, 0, 0] }, robot: { r: [H, 0, 0] }, train: { r: [H, 0, 0] }, rocket: { r: [H, 0, 0] }, truck: { p: [s * 0.4, -0.15, -3.8], r: [0, 0, 0] }, rover: 'stow', heli: 'stow', race: 'stow', bird: 'stow',
       say: { plane: s > 0 ? 'Landing gear swings down' : null, truck: s > 0 ? 'Plane landing gear becomes the trailer\'s landing legs' : null }, stowSay: s > 0 ? 'Landing gear swings up into the belly' : null
     });
     g.add(gear(0.55, 0.2, true));
@@ -325,7 +333,7 @@ function buildRig(THREE, tex) {
   // Middle rail trucks: drop straight down out of the belly for train mode
   for (const s of [1, -1]) {
     driverSet(root, s, [s * 0.3, 0, 1.3], null, null, null, null, { hg: [s * RV.dx, RV.y, RV.z[1] - 1.3] });
-    driverSet(root, s, [s * 0.3, 0, 0.4], null, -2.3, null, { hg: [s * 0.35, -0.15, -1.15], wj: [s * 0.4, -0.15, 0], R: 0.6, tube: 0.22, label: s > 0 ? 'Big back wheels swing out' : null, tireLabel: s > 0 ? 'Giant tractor tires pump up' : null }, { hg: [s * RV.dx, RV.y, RV.z[0] - 0.4], label: s > 0 ? 'Six wheels drop down, three on each side' : null });
+    driverSet(root, s, [s * 0.3, 0, 0.4], null, -2.3, null, { hg: [s * 0.35, -0.15, -1.15], wj: [s * 0.4, -0.15, 0], R: 0.6, tube: 0.22, label: s > 0 ? 'Big back wheels swing out' : null, tireLabel: s > 0 ? 'Giant tractor tires pump up' : null }, { hg: [s * RV.dx, RV.y, RV.z[0] - 0.4], label: s > 0 ? 'Six wheels drop down, three on each side' : null }, { hg: [s * 0.8, -0.2, RC.zr - 0.4], label: s > 0 ? 'Four wheels slide way out to the corners' : null });
     // Side rod: ties the three driving wheels together; it rides around with the crank pins
     const rod = J(root, [s * 0.3, 0, 0.9], { kind: 'acc', ord: 1.5, train: { p: [s * 0.15, -0.79, 0.4] }, heli: { p: [s * 0.47, -1.02, 0.1] }, say: { train: s > 0 ? 'Side rods hook the driving wheels together' : null, heli: s > 0 ? 'The train\'s side rods become landing skids' : null } });
     rod.add(box(0.04, 0.07, 1.86, M.steel), box(0.05, 0.1, 0.1, M.brass, 0, 0, 0.9), box(0.05, 0.1, 0.1, M.brass, 0, 0, 0), box(0.05, 0.1, 0.1, M.brass, 0, 0, -0.9));
@@ -574,9 +582,9 @@ function buildRig(THREE, tex) {
     const w = J(root, [s * 0.5, -0.2, 0.9], {
       order: 'ZYX', ord: 4,
       plane: { r: [0, 0, s * 0.06] }, tractor: { p: [0, 0.9, -3.1], r: [0, 0, s * 0.03] }, robot: { r: [0, 0, s * 1.5] }, rocket: { r: [0, s * 0.73, 0] },
-      train: { p: [s * 0.12, 0.6, -0.12], r: [0, s * 1.384, s * H] }, truck: { p: [-s * 0.5, s > 0 ? 0.8 : 0.84, -3.0], r: [0, s * 1.384, 0] }, rover: { p: [-s * 0.215, s > 0 ? 0.8 : 0.84, -1.17], r: [0, -s * 1.757, 0] }, heli: { p: [-s * 0.5, s > 0 ? 0.73 : 0.765, HE.wz], r: [0, s * HE.psi, s * PI] }, bodyArc: { rover: 0.7 },
+      train: { p: [s * 0.12, 0.6, -0.12], r: [0, s * 1.384, s * H] }, truck: { p: [-s * 0.5, s > 0 ? 0.8 : 0.84, -3.0], r: [0, s * 1.384, 0] }, rover: { p: [-s * 0.215, s > 0 ? 0.8 : 0.84, -1.17], r: [0, -s * 1.757, 0] }, heli: { p: [-s * 0.5, s > 0 ? 0.73 : 0.765, HE.wz], r: [0, s * HE.psi, s * PI] }, bird: { p: [0, 0.35, 0.35], r: [0, s * BI.fold, 0] }, race: { p: [-s * 0.5, s > 0 ? -0.42 : -0.46, 2.2], r: [0, s * RC.th, s * PI] }, bodyArc: { rover: 0.7 },
       say: { robot: s > 0 ? 'Wings hinge back into a jet pack' : null, plane: s > 0 ? 'Wings swing out wide' : null,
-             train: s > 0 ? 'Wings sweep back into the coal tender walls' : null, truck: s > 0 ? 'Wings fold flat and ride inside the trailer as cargo' : null, rocket: s > 0 ? 'Wings sweep back into big rocket fins' : null, tractor: s > 0 ? 'Wings slide back into long sprayer booms' : null, rover: s > 0 ? 'Wings fold forward into a flat top deck' : null, heli: s > 0 ? 'Wings flip up and over, onto the roof' : null }
+             train: s > 0 ? 'Wings sweep back into the coal tender walls' : null, truck: s > 0 ? 'Wings fold flat and ride inside the trailer as cargo' : null, rocket: s > 0 ? 'Wings sweep back into big rocket fins' : null, tractor: s > 0 ? 'Wings slide back into long sprayer booms' : null, rover: s > 0 ? 'Wings fold forward into a flat top deck' : null, bird: s > 0 ? 'The wings fold back along the body, like a bird\'s' : null, race: s > 0 ? 'The wings flip upside down, to push the car onto the road' : null, heli: s > 0 ? 'Wings flip up and over, onto the roof' : null }
     });
     (named.wings = named.wings || []).push({ j: w, s });
     w.add(new THREE.Mesh(wingGeo(s, 3.7, 1.8, 0.5, 2.0, 0.09), M.white));
@@ -589,13 +597,13 @@ function buildRig(THREE, tex) {
     // Flap: hinged along the trailing edge, lowered for landing
     const fx = 1.4, fz = -0.9 - teSlope * fx;
     const fh = new THREE.Group(); fh.position.set(s * fx, 0, fz); fh.rotation.y = s * Math.atan(teSlope); w.add(fh);
-    const flap = J(fh, [0, 0, 0], { kind: 'acc', ord: 1, plane: { r: [-0.6, 0, 0] }, stow: { r: [0, 0, 0] }, robot: { r: [0, 0, 0] }, train: { r: [0, 0, 0] }, rocket: { r: [0, 0, 0] }, truck: { r: [Math.PI, 0, 0] }, rover: 'stow', heli: 'stow', say: { plane: s > 0 ? 'Flaps lower for landing' : null }, stowSay: s > 0 ? 'Flaps tuck in' : null });
+    const flap = J(fh, [0, 0, 0], { kind: 'acc', ord: 1, plane: { r: [-0.6, 0, 0] }, stow: { r: [0, 0, 0] }, robot: { r: [0, 0, 0] }, train: { r: [0, 0, 0] }, rocket: { r: [0, 0, 0] }, truck: { r: [Math.PI, 0, 0] }, rover: 'stow', heli: 'stow', race: 'stow', bird: 'stow', say: { plane: s > 0 ? 'Flaps lower for landing' : null }, stowSay: s > 0 ? 'Flaps tuck in' : null });
     flap.add(box(1.6, 0.03, 0.34, M.white, 0, 0, -0.17), box(1.6, 0.012, 0.02, M.dark, 0, 0.02, -0.01));
 
     // Winglet: folds flat for robot and train
     const wl = J(w, [s * 3.7, 0.02, -1.35], {
       kind: 'acc', ord: 1.5, plane: { r: [0, 0, -s * 0.3] }, stow: { r: [0, 0, -s * H] },
-      robot: { r: [0, 0, -s * H] }, train: { r: [0, 0, -s * H] }, truck: { r: [0, 0, -s * H] }, rover: 'stow', heli: 'stow',
+      robot: { r: [0, 0, -s * H] }, train: { r: [0, 0, -s * H] }, truck: { r: [0, 0, -s * H] }, rover: 'stow', heli: 'stow', race: 'stow', bird: 'stow',
       say: { plane: s > 0 ? 'Winglets flip up' : null, rocket: s > 0 ? 'Winglets flip up' : null }, stowSay: s > 0 ? 'Winglets fold flat' : null
     });
     wl.add(box(0.05, 0.5, 0.4, M.livery, 0, 0.25, 0));
@@ -603,9 +611,10 @@ function buildRig(THREE, tex) {
 
     // Engine: rides the wing, swivels to keep pointing the right way in every mode
     const e = J(w, [s * 1.1, -0.35, 0.35], {
-      ord: 4.5, train: { r: [0, -s * 1.384, 0] }, rover: { p: [s * 0.393, 0, -0.074], r: [0, s * 1.757, 0] }, heli: { p: [-s * HE.ex, 0.22, -HE.ez], r: [0, -s * HE.psi, 0] }, truck: { r: [0, -s * 1.384, 0] }, rocket: { r: [0, -s * 0.73, 0] },
-      say: { train: s > 0 ? 'Jet engines swing around into water tanks' : null, truck: null, rocket: s > 0 ? 'Engines swivel to point straight down' : null, heli: s > 0 ? 'Jet engines settle on the roof, to spin the blades' : null }
+      ord: 4.5, train: { r: [0, -s * 1.384, 0] }, rover: { p: [s * 0.393, 0, -0.074], r: [0, s * 1.757, 0] }, heli: { p: [-s * HE.ex, 0.22, -HE.ez], r: [0, -s * HE.psi, 0] }, race: { p: [s * 1.007, s > 0 ? -0.79 : -0.83, -1.054], r: [0, -s * RC.th, 0] }, bird: { p: [-s * 0.738, -0.22, -0.764], r: [0, -s * BI.fold, 0] }, truck: { r: [0, -s * 1.384, 0] }, rocket: { r: [0, -s * 0.73, 0] },
+      say: { train: s > 0 ? 'Jet engines swing around into water tanks' : null, truck: null, rocket: s > 0 ? 'Engines swivel to point straight down' : null, heli: s > 0 ? 'Jet engines settle on the roof, to spin the blades' : null, bird: s > 0 ? 'The jet engines become big chest muscles, the ones that flap' : null, race: s > 0 ? 'The jet engines tuck in behind the driver and gulp air' : null }
     });
+    engs.push(e);
     e.add(tube(0.32, 0.26, 1.3, M.white));
     e.add(box(0.03, 0.08, 1.1, M.livery, 0.32, 0, 0), box(0.03, 0.08, 1.1, M.livery, -0.32, 0, 0));
     const intake = tube(0.28, 0.28, 0.04, M.dark); intake.position.z = 0.64; e.add(intake);
@@ -634,7 +643,7 @@ function buildRig(THREE, tex) {
     uShell.add(decal(tex && tex.emblem, 0.42, 0.42, [-s * 0.012, 0, 0.05], [-s, 0, 0], [0, 0, -1]));
     ua.add(uShell);
 
-    driverSet(ua, s, [-s * 0.25, 0, 0.4], s > 0 ? 'Big red driving wheels drop down' : null, 0.75, s > 0 ? 'The train\'s big red wheels slide out to the four corners' : null, { hg: [s * 0.2, -0.3, 0.7], wj: [s * 0.25, -0.32, 0], R: 0.4, tube: 0.1, label: s > 0 ? 'Front wheels tuck in under the nose' : null }, { hg: [s * RV.dx, RV.y, RV.z[2] - 2.2] });
+    driverSet(ua, s, [-s * 0.25, 0, 0.4], s > 0 ? 'Big red driving wheels drop down' : null, 0.75, s > 0 ? 'The train\'s big red wheels slide out to the four corners' : null, { hg: [s * 0.2, -0.3, 0.7], wj: [s * 0.25, -0.32, 0], R: 0.4, tube: 0.1, label: s > 0 ? 'Front wheels tuck in under the nose' : null }, { hg: [s * RV.dx, RV.y, RV.z[2] - 2.2] }, { hg: [s * 0.8, -0.2, RC.zf - 2.2] });
 
     // Shoulder armor block rides up out of the upper arm
     const pd = J(ua, [-s * 0.25, 0, 0.35], { kind: 'acc', ord: 5, robot: { p: [0, 0, -0.6] }, say: { robot: s > 0 ? 'Shoulder armor slides up' : null } });
@@ -646,7 +655,7 @@ function buildRig(THREE, tex) {
     const barrel = bigPart(cannon, [0, 0, 0], [0, -0.32, 0], new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 12), M.grey));
     const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), M.glow); muzzle.position.y = -0.21; barrel.add(muzzle);
 
-    const fa = J(ua, [-s * 0.55, -0.55, 0.9], { ord: 6, robot: { r: [0.5, 0, 0] }, heli: { p: [0, 0, -0.86] }, say: { robot: s > 0 ? 'Elbows bend' : null, heli: s > 0 ? 'The front slides in short and round' : null } });
+    const fa = J(ua, [-s * 0.55, -0.55, 0.9], { ord: 6, robot: { r: [0.5, 0, 0] }, heli: { p: [0, 0, -0.86] }, bird: 'heli', say: { robot: s > 0 ? 'Elbows bend' : null, heli: s > 0 ? 'The front slides in short and round' : null, bird: s > 0 ? 'The front slides in short and round' : null } });
     if (s > 0) { named.uaR = ua; named.faR = fa; }
     const fShell = shell(s, 0.42, 0.55, 0.9, true).translateY(0.55).translateZ(0.45);
     for (const z of [-0.2, -0.05, 0.1]) fShell.add(box(0.012, 0.18, 0.05, M.dark, -s * 0.012, 0.15, z));
@@ -689,7 +698,7 @@ function buildRig(THREE, tex) {
 
     if (s > 0) {
       const ng = named.gear[named.gear.push(null) - 1] = J(fa, [0.12, 0.35, 0.65], {
-        kind: 'acc', ord: 0, stow: { r: [H, 0, 0] }, robot: { r: [H, 0, 0] }, train: { r: [H, 0, 0] }, rocket: { r: [H, 0, 0] }, truck: { r: [H, 0, 0] }, rover: 'stow', heli: 'stow'
+        kind: 'acc', ord: 0, stow: { r: [H, 0, 0] }, robot: { r: [H, 0, 0] }, train: { r: [H, 0, 0] }, rocket: { r: [H, 0, 0] }, truck: { r: [H, 0, 0] }, rover: 'stow', heli: 'stow', race: 'stow', bird: 'stow'
       });
       ng.add(gear(0.5, 0.18, false));
     }
@@ -699,7 +708,7 @@ function buildRig(THREE, tex) {
   for (const s of [1, -1]) {
     const leg = J(root, [0, 0, 0], {
       ord: 1, robot: { p: [s * 0.14, 0, 0] }, truck: { p: [s * 0.5, 0.25, -7.5] }, tractor: { p: [s * 0.1, -0.1, -1.6], r: [0, -s * 0.3, 0] },
-      rover: { p: [-s * 0.62, -0.2, -0.15], r: [PI, 0, PI] },   // the same turn as half a turn around, but it swings up and over the top
+      rover: { p: [-s * 0.62, -0.2, -0.15], r: [PI, 0, PI] }, race: { p: [-s * 0.58, -0.22, 0.3], r: [PI, 0, PI], S: [0.9, 0.72, 1] },   // the same turn as half a turn around, but it swings up and over the top
       say: { rover: s > 0 ? 'The back half splits and swings forward into two side pods' : null, robot: s > 0 ? 'Rear cabin splits into two legs' : null, truck: s > 0 ? 'Legs slide way back to carry the trailer' : null, tractor: s > 0 ? 'Back half slides out and becomes the plow' : null }
     });
     const thigh = J(leg, [0, 0, 0], { ord: 8, robot: { r: [-0.3, 0, 0] }, tractor: { r: [-0.16, 0, 0] }, say: { robot: s > 0 ? 'Knees flex into a battle stance' : null, tractor: s > 0 ? 'Plow tips down behind the tractor' : null } });
@@ -717,7 +726,7 @@ function buildRig(THREE, tex) {
     const kc = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 20).rotateZ(H), M.gun);
     kc.position.set(s * 0.25, 0, -1.3); thigh.add(kc);                                        // knee axle
 
-    const knee = J(thigh, [0, 0, -1.3], { ord: 8, robot: { r: [0.6, 0, 0] }, heli: { p: [0, 0, 0.95], S: [0.94, 0.94, 1] }, say: { heli: s > 0 ? 'The shins slide up inside the thighs' : null } });
+    const knee = J(thigh, [0, 0, -1.3], { ord: 8, robot: { r: [0.6, 0, 0] }, heli: { p: [0, 0, 0.95], S: [0.94, 0.94, 1] }, race: 'heli', bird: 'heli', say: { heli: s > 0 ? 'The shins slide up inside the thighs' : null, bird: s > 0 ? 'The shins slide up inside the thighs' : null, race: s > 0 ? 'The shins slide up inside the thighs' : null } });
     named.legs = named.legs || []; named.legs.push({ thigh, knee, s });
     const sShell = shell(s, 0.55, 0.55, 1.3, true); sShell.position.set(0, 0, -0.65);
     sShell.add(box(0.34, 0.05, 0.4, M.gun, s * 0.2, -0.54, 0.4), box(0.2, 0.02, 0.16, M.livery, s * 0.2, -0.57, 0.4));
@@ -742,9 +751,9 @@ function buildRig(THREE, tex) {
 
     // Tail fin halves: calves in robot, a flat roof spoiler on the train, splayed fins on the rocket
     const fj = J(knee, [0, 0.5, -0.6], {
-      kind: 'acc', ord: 2, robot: { p: [s * 0.2, -0.98, 0.2], S: [1, 0.62, 0.55] }, tractor: { p: [s * 0.2, -0.98, 0.2], S: [1, 0.62, 0.55] }, train: { p: [0, -1.45, 0] }, rocket: { r: [0, 0, -s * 0.7] }, rover: 'robot', heli: { p: [0, -0.42, HE.fin], S: [1, 0.66, 0.6] }, first: { mode: 'rover', ord: 2 },
+      kind: 'acc', ord: 2, robot: { p: [s * 0.2, -0.98, 0.2], S: [1, 0.62, 0.55] }, tractor: { p: [s * 0.2, -0.98, 0.2], S: [1, 0.62, 0.55] }, train: { p: [0, -1.45, 0] }, rocket: { r: [0, 0, -s * 0.7] }, rover: 'robot', race: 'robot', bird: { p: [0, -0.46, -0.35], r: [0, 0, -s * 1.45], S: [1, 0.62, 0.8] }, heli: { p: [0, -0.42, HE.fin], S: [1, 0.66, 0.6] }, first: { mode: 'rover', ord: 2 },
       say: { robot: s > 0 ? 'Tail fin halves slide away inside the shins' : null, train: s > 0 ? 'Tail fin slides down into the body' : null, truck: null,
-             rocket: s > 0 ? 'Tail fins angle out for stability' : null, heli: s > 0 ? 'The tail fin slides back along the boom' : null }, stowSay: s > 0 ? 'Tail fin halves close up' : null
+             rocket: s > 0 ? 'Tail fins angle out for stability' : null, heli: s > 0 ? 'The tail fin slides back along the boom' : null, bird: s > 0 ? 'The tail fins lie down flat and spread into tail feathers' : null }, stowSay: s > 0 ? 'Tail fin halves close up' : null
     });
     const fs = new THREE.Shape();
     fs.moveTo(0, 0); fs.lineTo(1.4, 0); fs.lineTo(2.2, 1.5); fs.lineTo(1.6, 1.5); fs.lineTo(0, 0);
@@ -755,17 +764,17 @@ function buildRig(THREE, tex) {
 
     // Foot = tail cone half
     const foot = J(knee, [0, 0, -1.9], {
-      ord: 3, say: {}
+      ord: 3, bird: { p: [0, 0, 0.85], S: [0.93, 0.93, 1] }, say: {}
     });
     named.feet = named.feet || []; named.feet.push(foot);
     foot.add(shell(s, 0.55, 0.12, 1.2, false));
 
 
     const sj = J(foot, [s * 0.15, 0.1, -0.2], {
-      ord: 3.5, robot: { p: [(s > 0 ? 0.1 : -0.16) - s * 0.15, -s * 0.25 - 0.1, 0.95], r: [s * H, 0, -H] }, train: { r: [0, 0, -s * H] }, truck: { r: [0, -s * H, 0] }, tractor: { r: [0, 0, -s * 0.5] }, rover: 'robot', heli: { p: [-s * 0.1, -0.1, HE.stab], S: [0.55, 1, 0.55] },
-      say: { robot: s > 0 ? 'Stabilizers fold away inside the ankles' : null, train: s > 0 ? 'Stabilizers fold down into a rear skirt' : null, truck: null }
+      ord: 3.5, robot: { p: [(s > 0 ? 0.1 : -0.16) - s * 0.15, -s * 0.25 - 0.1, 0.95], r: [s * H, 0, -H] }, train: { r: [0, 0, -s * H] }, truck: { r: [0, -s * H, 0] }, tractor: { r: [0, 0, -s * 0.5] }, rover: 'robot', race: { p: [-s * (0.69 + 0.15), -0.42, -1.62], r: [PI, 0, 0], S: [1, 1, 0.8] }, bird: { p: [-s * 0.05, -0.16, 0.1], r: [0, s * 0.95, 0] }, heli: { p: [-s * 0.1, -0.1, HE.stab], S: [0.55, 1, 0.55] },
+      say: { robot: s > 0 ? 'Stabilizers fold away inside the ankles' : null, train: s > 0 ? 'Stabilizers fold down into a rear skirt' : null, truck: null, race: s > 0 ? 'The tail\'s little wings become the front wing' : null }
     });
-    sj.add(new THREE.Mesh(wingGeo(s, 1.3, 0.8, 0.3, 0.7, 0.06), M.white));
+    sj.add(new THREE.Mesh(wingGeo(s, 1.3, 0.8, 0.3, 0.7, 0.06), M.white)); stabs.push({ j: sj, s });
 
     if (s < 0) {
       // Rocket bell: stored inside the wide end of the tail cone, slides out the back
@@ -838,8 +847,8 @@ function buildRig(THREE, tex) {
 
   // ---------- head (the nose) ----------
   const head = J(root, [0, 0, 3.6], {
-    ord: 7, robot: { p: [0, -0.3, -1.3], r: [-H, 0, 0] }, train: { p: [0, 0, -0.95] }, truck: { p: [0, 0, -1.1] }, tractor: { p: [0, 0, -1.45] }, rover: { p: [0.3, 2.65, -0.15], r: [0, PI, 0], S: [0.75, 0.75, 0.75] }, heli: { p: [0, 0, -1.0], S: [1.17, 1.17, 0.78] }, tank: 'truck', late: { mode: 'rover', ord: 6 },
-    say: { tank: 'The nose slides back into the body', rover: 'The nose rides up the mast and becomes the camera head', tractor: 'Nose slides back under the tractor hood', robot: 'Nose folds back, revealing the face', plane: 'Face folds away into the nose', train: 'Nose slides back into the boiler, leaving a smokebox door', truck: 'Nose slides back under the hood', rocket: 'Face folds away into the nose cone' }
+    ord: 7, robot: { p: [0, -0.3, -1.3], r: [-H, 0, 0] }, train: { p: [0, 0, -0.95] }, truck: { p: [0, 0, -1.1] }, tractor: { p: [0, 0, -1.45] }, rover: { p: [0.3, 2.65, -0.15], r: [0, PI, 0], S: [0.75, 0.75, 0.75] }, heli: { p: [0, 0, -1.0], S: [1.17, 1.17, 0.78] }, tank: 'truck', race: { p: [0, -0.14, 0], r: [0.14, 0, 0] }, bird: { p: [0, 0.16, -0.9], r: [0.75, 0, 0], S: [1.05, 1.05, 0.8] }, late: { mode: 'rover', ord: 6 },
+    say: { race: 'The nose dips down low', bird: 'The nose turns into a little face',  tank: 'The nose slides back into the body', rover: 'The nose rides up the mast and becomes the camera head', tractor: 'Nose slides back under the tractor hood', robot: 'Nose folds back, revealing the face', plane: 'Face folds away into the nose', train: 'Nose slides back into the boiler, leaving a smokebox door', truck: 'Nose slides back under the hood', rocket: 'Face folds away into the nose cone' }
   });
   const ngeo = new THREE.CylinderGeometry(0.1, 0.42, 1.1, 28); ngeo.rotateX(H); ngeo.translate(0, 0, 0.55);
   head.add(new THREE.Mesh(ngeo, M.white));
@@ -1003,10 +1012,119 @@ function buildRig(THREE, tex) {
     return Object.assign(T, { turret: tur, elev, cradle, hatch, cmd, arm, cup, muzzle, snorkel, smokers });
   });
 
+  // ---------- the race car's own parts (Jasper's idea): slick tires, a big back wing, a driver and a halo ----------
+  // A race car's wings are a plane's wings upside down: instead of lifting it up, the air pushes it down, so the tires
+  // can grip harder. The tires wait folded flat around the train wheels and pump up, like the tractor's.
+  const raceFrom = joints.length;
+  const race = quietly(() => {
+    const R = { tires: [], flaps: [], steer: [], compound: new THREE.MeshStandardMaterial({ color: 0xb3312b, roughness: 0.7, side: DS }), rain: new THREE.MeshStandardMaterial({ color: 0x8a1a1a, emissive: 0xff2a1a, emissiveIntensity: 0.4 }) };
+    const helm = new THREE.MeshStandardMaterial({ color: 0x7a2430, roughness: 0.3, metalness: 0.1 }), suit = new THREE.MeshStandardMaterial({ color: 0xd8d5cb, roughness: 0.8 }), rub = new THREE.MeshStandardMaterial({ color: 0x191919, roughness: 0.9, side: DS });
+    // tires
+    for (const [n, w] of [[1, 0.5], [3, 0.5], [4, 0.4], [5, 0.4]]) {
+      const d = drivers[n].w, t = J(d, [0, 0, 0], { kind: 'acc', ord: 1.2, plane: { S: [0.5, 0.06, 0.06] }, race: { S: [1, 1, 1] }, say: { race: n === 1 ? 'Fat slick tires pump up' : null } });
+      const r = 0.55, g = new THREE.CylinderGeometry(r, r, w, 36, 1, true); g.rotateZ(H); t.add(new THREE.Mesh(g, rub));
+      for (const sx of [1, -1]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.33, r, 36), rub); ring.rotation.y = sx * H; ring.position.x = sx * w / 2; t.add(ring);
+        const band = new THREE.Mesh(new THREE.RingGeometry(0.455, 0.485, 36), R.compound); band.rotation.y = sx * H; band.position.x = sx * (w / 2 + 0.004); t.add(band);   // the colored band says which kind of tire it is
+      }
+      const tread = new THREE.Group(); t.add(tread); tread.visible = false;      // a rain tire's grooves
+      for (let k = 0; k < 16; k++) { const a = k / 16 * PI * 2, b = box(w * 0.9, 0.012, 0.05, M.gun, 0, Math.cos(a) * r, Math.sin(a) * r); b.rotation.x = -a; tread.add(b); }
+      R.tires.push({ j: t, tread, wheel: d, hub: d.parent, s: n === 1 || n === 4 ? 1 : -1, front: n > 3 });
+      if (n > 3) R.steer.push(d.parent);
+    }
+    // wishbones: thin arms that hold the wheels out in the open
+    for (const s of [1, -1]) for (const [z, z0] of [[RC.zf, 1.0], [RC.zr, 0.55]]) {
+      const a = J(root, [s * 0.22, -0.12, z0], { kind: 'acc', ord: 0.9, race: { p: [s * 0.55, -0.12, z - z0] } });
+      for (const k of [1, -1]) for (const y of [0, 0.16]) { const b = box(0.62, 0.03, 0.04, M.gun, 0, y, k * 0.1); b.rotation.y = s * k * 0.28; a.add(b); }
+      R.arms = R.arms || []; R.arms.push(a);
+    }
+    // the back wing: two halves fold along the body, then swing out wide; the flap on top tips flat on the straights
+    const rw = J(root, [0, 0.28, 0.5], { kind: 'acc', ord: 3, race: { p: [0, 0.72, -1.35] }, say: { race: 'A big wing rises up at the back' } });
+    for (const x of [-0.13, 0.13]) rw.add(box(0.04, 0.6, 0.28, M.gun, x, -0.3, 0.05));
+    rw.add(box(0.16, 0.09, 0.06, R.rain, 0, -0.42, -0.16));
+    for (const s of [1, -1]) {
+      const h = J(rw, [0, 0, 0], { kind: 'acc', ord: 3.4, plane: { r: [0, s * H, 0] }, race: { r: [0, 0, 0] }, say: { race: s > 0 ? 'Its two halves swing out wide' : null } });
+      h.add(box(1.12, 0.05, 0.42, M.livery, s * 0.56, 0, 0), box(0.04, 0.46, 0.62, M.white, s * 1.12, 0.06, -0.06));
+      h.add(decal(tex && tex.emblem, 0.34, 0.34, [s * 1.143, 0.06, -0.06], [s, 0, 0], [0, 1, 0]));
+      const f = new THREE.Group(); f.position.set(0, 0.2, -0.08); h.add(f); f.add(box(1.1, 0.03, 0.26, M.white, s * 0.56, 0, -0.1)); R.flaps.push(f);
+    }
+    // the cockpit: a dark opening, the driver in a helmet, the steering wheel, and the halo over the top
+    const ck = J(root, [0, -0.12, 1.15], { kind: 'acc', ord: 4, race: { p: [0, 0.66, 0.95] }, say: { race: 'The driver pops up, under a strong halo' } });
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.1, 24).scale(1, 1, 1.75), M.dark); ck.add(hole);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.05, 8, 28).rotateX(H).scale(1, 1, 1.75), M.livery); rim.position.y = 0.04; ck.add(rim);
+    const drv = new THREE.Group(); drv.position.set(0, 0.02, -0.12); ck.add(drv);
+    drv.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.18, 14), suit));
+    const head2 = new THREE.Group(); head2.position.y = 0.2; drv.add(head2);
+    head2.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), helm)); head2.add(box(0.2, 0.075, 0.1, M.glass, 0, 0.01, 0.125)); head2.add(box(0.03, 0.2, 0.25, suit, 0, 0.08, -0.02));
+    const sw = new THREE.Group(); sw.position.set(0, 0.04, 0.34); sw.rotation.x = -0.5; ck.add(sw); sw.add(box(0.28, 0.14, 0.03, M.gun));
+    for (const x of [-0.14, 0.14]) sw.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), suit).translateX(x));       // gloves
+    const arm = new THREE.Group(); arm.position.set(0.2, 0.06, 0); drv.add(arm); arm.add(box(0.07, 0.34, 0.07, suit, 0, 0.15, 0), new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), helm).translateY(0.34)); arm.visible = false;
+    const halo = new THREE.Group(); ck.add(halo);
+    const hg = new THREE.TorusGeometry(0.34, 0.032, 8, 24, PI); hg.rotateX(H); hg.scale(1, 1, 1.3); halo.add(new THREE.Mesh(hg, M.gun).translateY(0.32).translateZ(-0.05));
+    for (const x of [-0.34, 0.34]) { const b = box(0.05, 0.3, 0.06, M.gun, x, 0.17, -0.16); b.rotation.x = 0.6; halo.add(b); }
+    const post = box(0.045, 0.34, 0.05, M.gun, 0, 0.18, 0.43); post.rotation.x = 0.35; halo.add(post);
+    Object.assign(R, { front: stabs, wing: rw, cockpit: ck, driver: drv, head: head2, wheel: sw, arm, halo });
+    for (const j of joints.slice(raceFrom)) j.userData.tankOnly = true;      // tucked away inside, they stay put in a truck crash
+    for (const j of joints.slice(raceFrom)) j.traverse(o => { if (o.isMesh) o.userData.tank = true; });       // (tagged like the tank's parts, so they're left out of the toy's outline while put away)
+    R.stowed = [...R.tires.map(t => t.j), ...R.arms, rw, ck];
+    return R;
+  });
+
+  // ---------- the hummingbird's own parts (Jasper's idea): a round head, a long beak, feathers and tiny feet ----------
+  // The head waits inside the body and the beak waits folded in the nose, three tubes long. The wing feathers slide out
+  // of the backs of the wings. Its throat is Skyrender's own maroon, because the hummingbird in our part of the world is
+  // the ruby-throated one.
+  const birdFrom = joints.length;
+  const bird = quietly(() => {
+    const R = { wings: named.wings, engines: engs, fans: [], lids: [], ruby: new THREE.MeshStandardMaterial({ color: 0x7a2430, emissive: 0xc01838, emissiveIntensity: 0, roughness: 0.25, metalness: 0.45, side: DS }) };
+    const eyeM = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.1 }), pink = new THREE.MeshStandardMaterial({ color: 0xd98a94, roughness: 0.6 }), gold = new THREE.MeshStandardMaterial({ color: 0xe0b83a, roughness: 0.9 });
+    const crown = J(root, [0, 0, 1.2], { kind: 'acc', ord: 3, bird: { p: [0, 0.16, 1.5], r: [0.75, 0, 0], S: [1.3, 1.3, 1.3] }, say: { bird: 'A round head comes forward' } });
+    crown.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 18), M.white));
+    crown.add(new THREE.Mesh(new THREE.SphereGeometry(0.515, 24, 10, 0, PI * 2, 0, 1.05).rotateX(PI * 0.72), R.ruby));               // the ruby throat
+    for (const sx of [1, -1]) {
+      crown.add(new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10), eyeM).translateX(sx * 0.41).translateY(0.12).translateZ(0.2), new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.white).translateX(sx * 0.48).translateY(0.17).translateZ(0.26));
+      const lid = new THREE.Group(); lid.position.set(sx * 0.41, 0.24, 0.2); crown.add(lid); lid.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 9), M.grey).translateY(-0.11)); lid.scale.y = 0.001; R.lids.push(lid);
+    }
+    const pollen = new THREE.Group(); crown.add(pollen); pollen.visible = false;
+    for (let k = 0; k < 14; k++) { const a = k * 2.4, r2 = 0.05 + (k % 5) * 0.05; pollen.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), gold).translateX(Math.cos(a) * r2).translateY(0.36 + Math.sin(a) * r2 * 0.5).translateZ(0.37 - Math.abs(Math.sin(a)) * r2 * 0.5)); }
+    // the beak: three nested tubes, with the tongue inside
+    let prev = head;
+    for (let k = 0; k < 3; k++) {
+      const r = 0.1 - k * 0.022, bk = J(prev, k ? [0, 0, 0] : [0, 0, 0.35], { kind: 'acc', ord: 4 + k * 0.3, bird: { p: [0, 0, k ? 0.78 : 0.62] }, say: { bird: k === 1 ? 'A long beak slides out, three tubes long' : null } });
+      const t = tube(k === 2 ? 0.02 : r * 0.86, r * 0.95, 0.86, M.dark); t.position.z = 0.22; bk.add(t); prev = bk; if (k === 0) R.beak = bk;
+    }
+    const tongue = new THREE.Group(); prev.add(tongue); tongue.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.7, 6).rotateX(H), pink).translateZ(0.25));
+    const tip = new THREE.Group(); tip.position.z = 0.65; prev.add(tip);
+    // long feathers along the back edge of each wing, five on a side
+    for (const { j: w, s } of named.wings) {
+      R.feathers = R.feathers || [];
+      for (let k = 0; k < 5; k++) {
+        const x = 0.75 + k * 0.66, zb = -0.9 - teSlope * x, len = 1.05 - k * 0.14, f = J(w, [s * x, 0, zb + len * 0.52], { kind: 'acc', ord: 4.5 + k * 0.15, bird: { p: [s * 0.02, 0, -len * 0.62] }, say: { bird: s > 0 && k === 0 ? 'Feathers slide out of the wings' : null } });
+        const fs = new THREE.Shape(); fs.moveTo(-0.3, len / 2); fs.lineTo(0.3, len / 2); fs.lineTo(0.24, -len * 0.32); fs.quadraticCurveTo(0, -len * 0.62, -0.24, -len * 0.32); fs.lineTo(-0.3, len / 2);
+        const fg = new THREE.ExtrudeGeometry(fs, { depth: 0.03, bevelEnabled: false, curveSegments: 5 }); fg.rotateX(H); fg.translate(0, 0.015, 0); f.add(new THREE.Mesh(fg, k > 2 ? M.livery : M.grey)); R.feathers.push(f);
+      }
+    }
+    // two tiny feet
+    for (const sx of [1, -1]) {
+      const ft = J(root, [sx * 0.2, -0.1, 0.35], { kind: 'acc', ord: 1, bird: { p: [0, -0.55, 0], r: [0.75, 0, 0] }, say: { bird: sx > 0 ? 'Two tiny feet, just for perching' : null } });
+      ft.add(box(0.06, 0.34, 0.06, M.dark, 0, 0, 0)); for (const a of [-0.35, 0, 0.35]) { const t = box(0.045, 0.045, 0.22, M.dark, Math.sin(a) * 0.1, -0.17, 0.09); t.rotation.y = a; ft.add(t); } ft.add(box(0.045, 0.045, 0.16, M.dark, 0, -0.17, -0.08));
+      R.legs = R.legs || []; R.legs.push(ft);
+    }
+    const feet = new THREE.Group(); feet.position.set(-0.2, -0.17, 0); R.legs[0].add(feet);
+    // the blur of wings beating too fast to see
+    for (const sx of [1, -1]) { const g = new THREE.Mesh(new THREE.RingGeometry(0.5, 3.75, 28, 1, sx > 0 ? -1.05 : PI - 1.05, 2.1).rotateX(-H), new THREE.MeshBasicMaterial({ color: 0xf0efe9, transparent: true, opacity: 0, depthWrite: false, side: DS })); g.position.set(sx * 0.5, 0.2, 1.25); g.visible = false; root.add(g); R.fans.push(g); }
+    Object.assign(R, { crown, tongue, tip, pollen, feet });
+    for (const g of R.fans) g.userData.tank = true;
+    for (const j of joints.slice(birdFrom)) j.userData.tankOnly = true;      // tucked away inside, they stay put in a truck crash
+    for (const j of joints.slice(birdFrom)) j.traverse(o => { if (o.isMesh) o.userData.tank = true; });       // (tagged like the tank's parts, so they're left out of the toy's outline while put away)
+    R.stowed = [crown, R.beak, ...R.feathers, ...R.legs];
+    return R;
+  });
+
   bot.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
   const headJ = head;
   const cur = joints.map(j => ({ P: j.userData.poses[0].P.slice(), R: j.userData.poses[0].R.slice(), S: j.userData.poses[0].S.slice() }));
-  return { bot, joints, cur, fans, flames, wheels, drivers, rods, truckWheels, navLights, M, head: headJ, stack: stackJ, sideDoor: sd, mask, named, truckBits, sizeBits, jr, cargo, airbag, tractorBits, heli, tank };
+  return { bot, joints, cur, fans, flames, wheels, drivers, rods, truckWheels, navLights, M, head: headJ, stack: stackJ, sideDoor: sd, mask, named, truckBits, sizeBits, jr, cargo, airbag, tractorBits, heli, tank, race, bird };
 }
 
 // ---------- morph planner ----------
@@ -1023,10 +1141,10 @@ function planMorph(rig, to, fromMode) {
     for (const m in u.bodyArc) if (fromMode === MODES.indexOf(m)) return u.bodyArc[m];
     return 0;
   };
-  // the tank grows out of the rover shape, so the rover's rules for moving parts in order count for it too
-  const asRover = m => m === 'tank' ? 'rover' : m;
+  // the tank and the race car grow out of the rover shape, so the rover's rules for moving parts in order count for them too
+  const asRover = m => m === 'tank' || m === 'race' ? 'rover' : m;
   const target = asRover(MODES[to]);
-  fromMode = fromMode === MODES.indexOf('tank') ? MODES.indexOf('rover') : fromMode;
+  fromMode = fromMode === MODES.indexOf('tank') || fromMode === MODES.indexOf('race') ? MODES.indexOf('rover') : fromMode;
   const lab = u => MODES[to] in u.say ? u.say[MODES[to]] : u.say[target];      // a tank caption, or else the rover's
   const A = [], B = [], C = [];
   rig.joints.forEach((j, i) => {
@@ -1117,6 +1235,7 @@ function poseRig(rig, plan, t, ease) {
   });
   // The helicopter's parts aren't drawn while they're all the way inside, shut in where nobody could see them.
   for (const j of rig.heli.stowed) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) > 1e-9; }
+  for (const j of [...rig.race.stowed, ...rig.bird.stowed]) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) + Math.abs(j.scale.x - p.S[0]) > 1e-9; }
   for (const j of rig.tank.stowed) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) > 1e-9; }
   layTracks(rig);
   // Visor glows only while the face is showing

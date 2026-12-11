@@ -8,4 +8,12 @@ export default async ({ page, step, shot, click }) => {
     await shot('all-' + m);
   }
   await page.click('#daynight'); await click(5); await step(700); await shot('night-farm');
+  // the newest shapes go last, so every picture above stays as it was
+  await page.click('#daynight');
+  for (const m of [9, 10]) {
+    await click(m); await step(420);
+    const n = await page.$$eval('#acts > *', b => b.length);
+    for (let i = 1; i <= n; i++) { const sel = `#acts > :nth-child(${i})`; if (await page.$eval(sel, e => e.hidden || !e.offsetParent || getComputedStyle(e).visibility === 'hidden')) continue; await page.click(sel); await step(25); }
+    await shot('all-' + m);
+  }
 };

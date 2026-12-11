@@ -126,6 +126,15 @@ const sfx = {
   smokePop: () => play(t => { for (let i = 0; i < 6; i++) { noise(t + i * 0.06, 0.08, 1200, 0.07); tone(160, t + i * 0.06, 0.06, 'square', 0.02, 90); } }),   // six launchers, one after another
   creak: () => play(t => { tone(72, t, 1.1, 'sawtooth', 0.035, 52); tone(110, t + 0.2, 0.7, 'triangle', 0.02, 80); noise(t, 0.9, 400, 0.04, 'lowpass'); }),   // wood or steel groaning under weight
   crunch: () => play(t => { noise(t, 0.35, 500, 0.14, 'lowpass'); noise(t + 0.25, 0.9, 1400, 0.05, 'bandpass'); tone(90, t + 0.9, 0.3, 'sine', 0.08, 50); }),   // a tree cracks, swishes down, thumps
+  // the race car: tires squealing as they slip, the crowd cheering, and the pit crew's wheel guns
+  squeal: () => play(t => { tone(820, t, 0.7, 'sawtooth', 0.014, 640, soft); noise(t, 0.7, 1600, 0.05, 'bandpass'); }),
+  cheer: () => play(t => { noise(t, 2.4, 1100, 0.05, 'bandpass'); noise(t + 0.3, 1.8, 1900, 0.025, 'bandpass'); }),
+  wheelGun: () => play(t => { for (const o of [0, 0.12, 0.2]) { tone(300, t + o, 0.28, 'sawtooth', 0.016, 520); } noise(t, 0.4, 2400, 0.04, 'highpass'); }),
+  // the hummingbird: its wings starting to hum, a sip, a heartbeat, and the blue jay's loud "jay! jay!"
+  hum: () => play(t => { tone(53, t, 0.8, 'sawtooth', 0.02, 60, soft); noise(t, 0.4, 900, 0.03, 'bandpass'); }),
+  sip: () => play(t => { for (let i = 0; i < 12; i++) noise(t + i * 0.075, 0.03, 3600, 0.02, 'bandpass'); }),
+  heart: () => play(t => { tone(70, t, 0.04, 'sine', 0.12, 50); }),
+  jay: () => play(t => { for (const o of [0, 0.45]) voice(t + o, { dur: 0.3, vol: 0.16, rough: 60, breath: 0.02, f0: [[0, 1300], [0.3, 1500], [1, 1050]], form: [[0, [2000, 3200, 4200]], [1, [1700, 2900, 4000]]] }); }),
   splash: () => play(t => { noise(t, 0.9, 900, 0.12, 'bandpass'); noise(t + 0.1, 0.7, 2600, 0.05, 'highpass'); }),
   deluge: () => play(t => { noise(t, 6, 900, 0.05, 'bandpass'); noise(t, 6, 2600, 0.02, 'highpass'); }),
   beep: hi => play(t => tone(hi ? 1046 : 784, t, hi ? 0.4 : 0.12, 'sine', 0.07)),

@@ -31,12 +31,12 @@ body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: 
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; pointer-events: none;
   background: linear-gradient(to top, var(--bar-bg) 0%, var(--bar-bg) 55%, transparent 100%); }
 .controls { display: flex; pointer-events: auto; }
-.modes button { padding: 12px 17px; font-size: .95rem; }
+.modes button { padding: 12.4px 13px; font-size: .9rem; }
 button { font: 600 1rem/1 "Karla", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--btn-bg);
   border: 1.5px solid var(--ink); border-radius: 999px; padding: 14px 22px; cursor: pointer; transition: background .2s, color .2s; }
 button:hover, button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
 #countdown { position: fixed; left: 0; right: 0; top: 18%; text-align: center; pointer-events: none;
   font: 600 clamp(3rem, 14vw, 7rem)/1 "Karla", "Helvetica Neue", Arial, sans-serif; color: #fff;
   text-shadow: 0 2px 18px rgba(0,0,0,.45); letter-spacing: -0.02em; }
@@ -123,8 +123,8 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 #snap figcaption, #xray figcaption { padding-top: 4px; font-size: 0.8rem; font-weight: 600; text-align: center; color: #2a2a2a; }
 
 /* The helicopter's controls: blades and lift levers on the left, stick and pedals on the right */
-#heli, #tankc { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#heli[hidden], #tankc[hidden] { display: none; }
+#heli, #tankc, #racec, #birdc { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#heli[hidden], #tankc[hidden], #racec[hidden], #birdc[hidden] { display: none; }
 .tank-col { display: flex; flex-direction: column; gap: 6px; align-self: flex-end; }
 #tankc .pedals { flex-direction: column; }
 .heli-side { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
@@ -147,9 +147,27 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
 .pedal { padding: 12px 14px; font-size: .85rem; touch-action: none; background: var(--bar-bg); }
 .pedal:hover { background: var(--bar-bg); color: var(--ink); }
 .pedal.down { background: var(--ink); color: var(--bg); }
+/* the race car: a steering wheel under the left thumb, Brake and Go pedals under the right */
+.rwheel { position: relative; width: 150px; height: 150px; border-radius: 50%; background: var(--bar-bg); cursor: grab; touch-action: none; }
+.rwheel-rim { position: absolute; inset: 6px; box-sizing: border-box; border: 14px solid var(--accent); border-radius: 50%; pointer-events: none; }
+.rwheel-rim span { position: absolute; background: var(--accent); border-radius: 6px; }
+.rwheel-rim span:first-child { left: -4px; right: -4px; top: calc(50% - 8px); height: 16px; }
+.rwheel-rim span:last-child { left: calc(50% - 8px); width: 16px; top: 50%; bottom: -4px; }
+.rwheel.auto .rwheel-rim { opacity: .62; }      /* nobody holding it: the car steers itself */
+.rwheel:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.rpedals { display: flex; gap: 10px; align-items: flex-end; }
+.rpedal { width: 92px; height: 118px; padding: 0; border-radius: 22px; font-size: 1.05rem; user-select: none; -webkit-user-select: none; }
+.rpedal.go { height: 150px; background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.rpedal.go:hover { background: var(--accent); color: var(--bg); }
+.rpedal.go.down { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+/* the bird: Up and Down under the left thumb, the stick under the right */
+.bird-col { display: flex; flex-direction: column; gap: 8px; }
+.bird-col .rpedal { width: 104px; height: 74px; }
+.stick.big { width: 150px; height: 150px; }
+@media (max-width: 560px) { .bird-col .rpedal { width: 84px; height: 62px; } .stick.big { width: 128px; height: 128px; } .rwheel { width: 128px; height: 128px; } .rpedal { width: 74px; height: 104px; } .rpedal.go { height: 128px; } }
 body.in-heli .scrub, body.in-cabin .scrub, body.busy .scrub { display: none; }
 body.busy #acts { visibility: hidden; }
-@media (max-width: 560px) { #heli, #tankc { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }
+@media (max-width: 560px) { #heli, #tankc, #racec, #birdc { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }
 /* a narrow phone: the caption card takes the top, and the buttons sit just below it */
 @media (max-width: 560px) { .voice { width: auto; max-width: none; right: 12px; } .side { top: calc(var(--voice, 130px) + 22px + env(safe-area-inset-top, 0px)); } .util { max-width: none; } }
 #speed { position: fixed; left: 12px; bottom: calc(var(--bar, 70px) + 8px); z-index: 9; padding: 4px 10px; border-radius: 8px; background: var(--bg); font-size: .8rem; pointer-events: none; }   /* only with ?speed in the address */

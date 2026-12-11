@@ -67,6 +67,18 @@ const Q = {
     ['I wonder why the trail goes around the mountain instead of straight up?', 'Going around is longer, but each bit climbs only a little. That\'s how roads climb mountains.'],
     ['I wonder how many steel plates are on one track?', 'Count them! Each plate is the same, over and over: a pattern. Each track here has 28.'],
   ],
+  race: [
+    ['I wonder why a race car has wings if it doesn\'t fly?', 'Its wings are a plane\'s wings turned upside down. Instead of lifting the car up, the air pushes it down, so the tires grip.'],
+    ['I wonder why race tires are smooth?', 'Smooth rubber touches more of the road, so it grips better. Rain tires need grooves, to squeeze the water out of the way.'],
+    ['I wonder how a pit crew changes four tires so fast?', 'Everyone has one job, and they all do it at the same time. They practice it hundreds of times.'],
+    ['I wonder why the road bends so much?', 'What do you think? If you drew a race track, what shape would it be?'],
+  ],
+  bird: [
+    ['I wonder how a hummingbird stays still in the air?', 'Its wings draw a sideways figure eight, so they push air down on the way forward and on the way back. Try Slow motion.'],
+    ['I wonder why some flowers are shaped like long tubes?', 'A tube fits a hummingbird\'s beak just right. The bird gets a drink, and the flower gets its pollen carried.'],
+    ['I wonder what the garden looks like to the blue jay?', 'What do you think? What would it notice first?'],
+    ['I wonder why a hummingbird eats all day long?', 'Beating its wings so fast uses up a lot of energy. It eats about half its own weight in sweet nectar every day.'],
+  ],
   sleep: [
     ['I wonder what Skyrender dreams about?', 'What do you think it dreams about?'],
   ],
@@ -78,7 +90,7 @@ function place() {
   const m = S.plan.to;
   if (m === 0 || m === 6) { const pu = linked.planetUI ? linked.planetUI() : {}; if (pu.landed) return pu.where === 'moon' ? 'moon' : 'mars'; return S.alt > 150 ? 'space' : 'plane'; }
   if (m === 3) return S.alt > 150 ? 'space' : 'rocket';
-  return ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'plane', 'heli', 'tank'][m];
+  return ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'plane', 'heli', 'tank', 'race', 'bird'][m];
 }
 function wonder() {
   if (shown && S.flash && S.flash.text === shown[0] && S.flash.until > S.clockT) {   // the question is up: here's the clue
