@@ -47,7 +47,9 @@ function remember() {
 // what happened with a question that had answers to pick from
 function answered(it, choice, hinted) {
   const right = choice === it.a; if (!(it.role === 'reach' && !right)) note(it.kind, it.id, right ? (hinted ? 'help' : 'right') : 'miss');
-  say(right ? it.yes : it.no, 9); if (right) sfx.ding(); else sfx.click();
+  const d = it.kind === 'n' && !right ? Number(choice) - Number(it.a) : 0;      // what a near miss usually means
+  const near = d === -10 ? 'One ten too few! ' : d === 10 ? 'One ten too many! ' : d && Math.abs(d) <= 2 ? `Only ${Math.abs(d)} away! ` : '';
+  say(right ? it.yes : near + it.no, 9); if (right) sfx.ding(); else sfx.click();
 }
 window.__words = { WORDS, FACTS, openWord: id => openWord(WORDS.find(x => x.id === id)), dress };
 export { answered, dress, remember };

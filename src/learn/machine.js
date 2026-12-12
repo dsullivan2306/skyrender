@@ -1,5 +1,5 @@
 import { sfx } from '../audio/audio.js';
-import { MAXDIGITS, SCALES, commas, families, familyName, solve, words } from './numbers.js';
+import { MAXDIGITS, SCALES, commas, families, familyName, slip, solve, words } from './numbers.js';
 import { asked, note } from './map.js';
 
 // The Number Machine: a calculator that shows how. He asks, it answers right away (like Dad's calculator), and blocks
@@ -96,7 +96,8 @@ function guessKey(k) {
   else if (k === '=' && st.guess) {
     const g = Number(st.guess), q = st.q, a = Number(q.big), off = Math.abs(g - a), quick = performance.now() - st.asked < 9000; st.guess = null;
     if (q.skill) note('n', q.skill, off === 0 ? (quick ? 'easy' : 'right') : off <= 2 ? 'help' : 'miss');
-    finish(q, off === 0 ? `Yes! You said ${commas(g)}. How did you see it? Here's one way:` : off <= Math.max(2, a * 0.1) ? `You said ${commas(g)}. So close, only ${off} away! Here's one way to see it:` : `You said ${commas(g)}. It's ${commas(a)}. Here's one way to see it:`); return;
+    const why = off ? slip(q.nums, q.ops, g) : null;                   // a slip everyone makes: say what probably happened
+    finish(q, off === 0 ? `Yes! You said ${commas(g)}. How did you see it? Here's one way:` : why ? `You said ${commas(g)}. It's ${commas(a)}. ${why} Here's one way to see it:` : off <= Math.max(2, a * 0.1) ? `You said ${commas(g)}. So close, only ${off} away! Here's one way to see it:` : `You said ${commas(g)}. It's ${commas(a)}. Here's one way to see it:`); return;
   }
   draw();
 }

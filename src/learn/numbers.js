@@ -62,10 +62,18 @@ function explainAdd(a, b) {
   if (a === b) { start(`Two ${a}s. That's a double!`); end(`Double ${a} is ${sum}.`); return { skill: a <= 10 ? 'double' : 'bigdouble', trick: 'double', s }; }
   if (a < 10 && b < 10) {
     if (sum === 10) { start(`${a} and ${b}`); end(`${a} and ${b} are ten partners. They always make 10.`); return { skill: 'partners', trick: 'partners', s }; }
-    if (sum < 10) { start(`Start at the bigger one, ${Math.max(a, b)}, and count on ${Math.min(a, b)}.`); end(`${sum}`); return { skill: 'ten5', trick: 'count on', s }; }
+    const hi = Math.max(a, b), lo = Math.min(a, b), turned = a < b && b - a > 1;
+    if (sum < 10 && lo <= 2) {                                   // plus 1 and plus 2: just count up from the bigger one
+      start(turned ? `Turn it around: ${b} + ${a} is the same, and easier.` : `Plus ${lo}? Just count up from ${hi}.`);
+      end(`${Array.from({ length: lo }, (_, i) => hi + i + 1).join(', ')}. ${sum}!`); return { skill: turned ? 'turn' : 'plus12', trick: 'count up', s };
+    }
+    if (sum < 10 && Math.abs(a - b) > 1) {                       // 3 + 5 and 3 + 6: two of the only four with no trick
+      start(turned ? `Turn it around: ${b} + ${a} is the same. Start at ${hi} and count on ${lo}.` : `Start at the bigger one, ${hi}, and count on ${lo}.`);
+      end(`${sum}. This is one of just four sums with no trick: 3 + 5, 3 + 6, 3 + 7 and 4 + 6. You get to know them.`); return { skill: turned ? 'turn' : 'ten5', trick: 'count on', s };
+    }
     if (Math.abs(a - b) === 1) { const lo = Math.min(a, b); start(`${a} and ${b} are neighbors.`); const big = a > b ? A : B, sm = a > b ? B : A; s.push({ say: `Double ${lo} is ${lo * 2}, and one more.`, piles: [[...sm, ...big.slice(0, lo)], big.slice(lo)] }); end(`${sum}`); return { skill: 'near', trick: 'near double', s }; }
     const big = a >= b ? A : B, sm = a >= b ? B : A, need = 10 - big.length;
-    start(`${big.length} is almost ten. It needs ${need} more.`); s.push({ say: `Move ${need} over. Now it's 10 and ${sm.length - need}.`, piles: [[...big, ...sm.slice(0, need)], sm.slice(need)] }); end(`10 and ${sm.length - need} is ${sum}.`);
+    start(`${big.length} is almost ten. It needs ${need} more.`); s.push({ say: `Move ${need} over. Now it's 10 and ${sm.length - need}.`, piles: [[...big, ...sm.slice(0, need)], sm.slice(need)] }); end(`10 and ${sm.length - need} is ${sum}.` + (big.length === 9 ? ` Plus 9 is always plus 10, take 1 away.` : ''));
     return { skill: big.length === 9 ? 'nine' : 'maketen', trick: 'make a ten', s };
   }
   const big = a >= b ? A : B, sm = a >= b ? B : A, bo = big.length % 10, so = sm.length % 10, bt = big.length - bo, st = sm.length - so;
@@ -74,6 +82,7 @@ function explainAdd(a, b) {
     const need = 10 - bo; start(`${big.length} needs ${need} to reach ${big.length + need}.`); s.push({ say: `Hop ${need}, then ${sm.length - need} more.`, piles: [[...big, ...sm.slice(0, need)], sm.slice(need)] }); end(`${big.length + need} and ${sm.length - need} is ${sum}.`);
     return { skill: 'hop', trick: 'hop to the next ten', s };
   }
+  if (sm.length === 10 && bo) { s.push({ say: `10 more: only the tens change. ${bt / 10} tens becomes ${bt / 10 + 1} tens.`, piles: [[...big.slice(0, bt), ...sm], big.slice(bt)] }); end(`${sum}. The ${bo} just waits.`); return { skill: 'tenmore', trick: 'ten more', s }; }
   if (bo === 0 && so === 0) { start(`${big.length / 10} tens and ${sm.length / 10} tens`); end(`${sum / 10} tens is ${sum}.`); return { skill: 'tens', trick: 'count the tens', s }; }
   if (so === 9 || so === 8) { const r = 10 - so; start(`${sm.length} is almost ${sm.length + r}.`); s.push({ say: `Give it ${r} from the ${big.length}: now it's ${big.length - r} and ${sm.length + r}.`, piles: [big.slice(r), [...sm, ...big.slice(0, r)]] }); end(`${sum}`); return { skill: 'twotwo', trick: 'round up', s }; }
   if (bo === 0 || so === 0) { s.push({ say: `Add the tens: ${bt} and ${st} is ${bt + st}. The ${bo + so} just waits.`, piles: [[...big.slice(0, bt), ...sm.slice(0, st)], [...big.slice(bt), ...sm.slice(st)]] }); end(`${bt + st} and ${bo + so} is ${sum}.`); return { skill: 'twotwo', trick: 'tens with tens', s }; }
@@ -90,6 +99,7 @@ function explainGroups(n, each, typed) {
     s.push({ say: `${n} groups of ${each}`, piles, shape: 'rows' }, { say: `Turn it sideways: ${each} groups of ${n}. The same blocks!`, piles: q.s[0].piles.map(p => p.map(back)), shape: 'cols' });
     return { ...q, skill: 'rows', s: [...s, ...q.s.slice(1).map(x => ({ ...x, piles: x.piles.map(p => p.map(back)) }))] }; }
   if (n === 1 || each === 1) { all(`One group of ${total}.`); return { skill: 'rows', trick: 'one', s }; }
+  if ((each === 2 || each === 5) && n > 2 && n <= 10) { s.push({ say: typed === '+' ? `${n} groups of ${each}. That's the same as ${n} × ${each}.` : `${n} groups of ${each}`, piles, shape: 'rows' }); all(`Count by ${each}s: ${Array.from({ length: n }, (_, i) => (i + 1) * each).join(', ')}.`); return { skill: 'skip', trick: 'count by ' + each + 's', s }; }
   s.push({ say: typed === '+' ? `${n} groups of ${each}. That's the same as ${n} × ${each}.` : `${n} groups of ${each}`, piles, shape: each <= 12 && n <= 12 ? 'rows' : undefined });
   if (each === 10 || n === 10) { all(each === 10 ? `${n} tens is ${total}.` : `Ten ${each}s: every block becomes a ten, so ${total}.`); return { skill: 'timesten', trick: 'times ten', s }; }
   if (n === 2) { all(`Double ${each} is ${total}.`); return { skill: each <= 10 ? 'double' : 'bigdouble', trick: 'double', s }; }
@@ -127,6 +137,23 @@ function explainSum(list) {
   s.push({ say: `${total} altogether.`, piles: [piles.flat()] });
   return { skill: 'many', trick: 'friends first', s };
 }
+// Some wrong answers come from the same few slips, again and again (teachers have long lists of them). When a guess
+// matches one, the answer can talk about that slip: where the ten went, or what times means. Pure, so it's tested alone.
+function slip(nums, ops, guess) {
+  if (nums.length !== 2 || ops.length !== 1) return null;
+  const [a, b] = nums.map(Number), g = Number(guess), op = ops[0];
+  if (op === '+') {
+    const s = a + b, ones = a % 10 + b % 10, tens = (a - a % 10) + (b - b % 10), two = a >= 10 || b >= 10;
+    if (g === s) return null;
+    if (two && ones >= 10 && tens && g === Number(`${tens / 10}${ones}`)) return `The ${ones} went right after the ${tens / 10}. But ${ones} is a ten and ${ones - 10}, and that ten joins the other tens.`;
+    if (two && ones >= 10 && g === s - 10) return `${a % 10} and ${b % 10} make ${ones}. That's a new ten, and it's easy to lose!`;
+    for (const [x, y] of [[a, b], [b, a]]) if (y >= 20 && y % 10 === 0 && x % 10 && g === x + y / 10) return `${y} is ${y / 10} tens, not ${y / 10} ones.`;
+    if (s <= 18 && Math.min(a, b) > 1 && g === s - 1) return `When you count on from ${Math.max(a, b)}, the ${Math.max(a, b)} is where you start. The first count is ${Math.max(a, b) + 1}.`;
+  }
+  if (op === '×' && g === a + b && a * b !== a + b) return `${a} + ${b} is ${a + b}. Times means ${a} groups of ${b}.`;
+  if (op === '−' && a >= 10 && b >= 10 && a > b && a % 10 < b % 10 && g === (Math.floor(a / 10) - Math.floor(b / 10)) * 10 + (b % 10 - a % 10)) return `In the ones, ${a % 10} take away ${b % 10} can't be done. So one ten opens up into ones: ${a % 10 + 10} take away ${b % 10}.`;
+  return null;
+}
 // the next numbers in the pattern: 16, 32, 48... or just one more
 function pattern({ nums, ops }, v) {
   if (nums.length > 1 && ops.every(o => o === '+') && nums.every(n => n === nums[0]) && nums[0] > 0n) return { step: nums[0], from: v };
@@ -153,4 +180,4 @@ function solve(text) {
   const inexact = r.rest && !r.rest.only;
   return { text: show(nums, ops), big: inexact ? null : v, answer: inexact ? '' : commas(v) + (left ? ' and ' + commas(left) + ' left over' : ''), words: inexact ? 'That one doesn\'t share out evenly. Try sharing by itself first' : words(v) + (left ? ', and ' + words(left) + ' left over' : ''), steps: e.s, skill: e.skill, trick: e.trick, next: inexact ? null : pattern(p, v), nums, ops };
 }
-export { GOOGOL, MAXDIGITS, SCALES, commas, families, familyName, parse, solve, words };
+export { GOOGOL, MAXDIGITS, SCALES, commas, families, familyName, parse, slip, solve, words };
