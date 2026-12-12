@@ -34,4 +34,6 @@ export const IDEAS = [
     when: '2026-12-10', what: 'Fall off Lookout Trail below the HIGH UP sign and it\u2019s just a bump: keep driving! Only a high fall goes to the hospital' },
   { words: 'Jasper said he would like a new car and a new bird',
     when: '2026-12-10', what: 'Tap Race car and drive Jasper Raceway: pit stops, rain, and racing friends. Tap Bird to be a hummingbird in a giant garden, and call the blue jay' },
+  { words: 'Instead of going through the cars it\u2019s going to have a biiiiiiiiiiiiiiiiiiig wreck!!!!',
+    when: '2026-12-12', what: 'Race friends, then bump into one: a big wreck! Pieces fly, the red flag comes out, both drivers give a thumbs up, and the crew fixes the cars' },
 ];

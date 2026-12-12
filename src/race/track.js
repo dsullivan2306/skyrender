@@ -144,7 +144,7 @@ function buildTrack(MZ) {
   for (const [geo, mat, y] of tall) { const im = new THREE.InstancedMesh(geo, mat, trees.length); im.frustumCulled = false; trees.forEach((t, n) => im.setMatrixAt(n, m4.compose(new THREE.Vector3(t.x, y * t.s, t.z), q4, new THREE.Vector3(t.s, t.s, t.s)))); set.add(im); }
 
   for (const g of [set, gan, bld, st]) squash(g);
-  return { set, P, N, L, step, ix, at, nearest, pitOff, zOf, turns, lights, crew, seat, marshals, road, stand: { x: -15, z: 4 } };
+  return { set, P, N, L, step, ix, at, nearest, pitOff, zOf, turns, lights, crew, seat, marshals, flagM, road, stand: { x: -15, z: 4 } };
 }
 
 // another race car: the same kind of car in another color, a friend to race with
@@ -162,6 +162,9 @@ function buildFriend(color, number) {
   const wheels = [];
   for (const [x, z, w] of [[1, 1.55, 0.36], [-1, 1.55, 0.36], [1.05, -1.6, 0.46], [-1.05, -1.6, 0.46]]) { const wg = new THREE.Group(); wg.position.set(x, 0.5, z); g.add(wg); add(new THREE.CylinderGeometry(0.5, 0.5, w, 20).rotateZ(Math.PI / 2), rub, 0, 0, 0, wg); add(B(w + 0.02, 0.5, 0.08), white, 0, 0, 0, wg); wheels.push(wg); }
   squash(g); for (const w of wheels) squash(w);
-  return { g, wheels };
+  // the driver's arm, tucked inside: after a crash it comes up out of the cockpit, thumb up
+  const arm = new THREE.Group(); arm.position.set(0.32, 0.95, 0.25); arm.visible = false; g.add(arm);
+  add(B(0.12, 0.55, 0.12), body, 0, 0.27, 0, arm); add(new THREE.SphereGeometry(0.1, 10, 8), white, 0, 0.6, 0, arm);
+  return { g, wheels, arm, paint: color };
 }
 export { HALF, GRAVEL, PIT, WALL, buildFriend, buildTrack };

@@ -1,7 +1,7 @@
 // Jasper's idea: "Jasper said he would like a new car and a new bird" (the car: a race car). Uses the real controls on
 // the screen: the Go and Brake pedals and the steering wheel. Checks that holding Go alone drives (it steers itself),
 // that too fast a bend slides wide into the gravel and a careful one doesn't, the pit stop (crew in, four wheels off
-// and on, rain tires in the rain), racing friends (five lights, then go), the soft crash and the fix, and that other
+// and on, rain tires in the rain), racing friends (five lights, then go), the big wreck when he bumps a friend, the soft crash and the fix, and that other
 // modes wait for it to come back to the start line.
 export default async ({ page, step, shot, act, click }) => {
   const cap = () => page.$eval('#step', e => e.textContent);
@@ -44,6 +44,18 @@ export default async ({ page, step, shot, act, click }) => {
   await hold('[data-pedal="go"]'); v = await until(q => q.lit === 5, 'five red lights'); must(v.v === 0 && v.friends.every(f => f.v === 0), 'everyone waits', v); await step(2); await shot('race-lights');
   v = await until(q => q.race === 'go', 'lights out'); c = await cap(); must(c.includes('GO'), 'go!', c); await step(60); v = await R(); must(v.friends.every(f => f.v > 5), 'everyone races', v); await shot('race-friends');
   await letGo(); await act('Stop racing'); await rest(); await step(4); v = await R(); must(!v.race && v.friends.every(f => !f.on), 'the friends go home', v);
+
+  // Jasper's change: "Instead of going through the cars it’s going to have a biiiiiiiiiiiiiiiiiiig wreck!!!!"
+  await act('Race friends'); await rest(); v = await until(q => q.race === 'go', 'lights out again', 600); await step(40);
+  await page.evaluate(() => { const g = window.__race, f = g.friends[1]; g.place(f.p - 2, f.off + 1.2, f.v + 3); g.r.lap = Math.floor(f.p / g.track.N); });
+  v = await until(q => q.crash === 'wreck', 'a big wreck, not driving through', 20, 1); await step(8);
+  let w = await page.evaluate(() => ({ shards: window.__race.shards, flag: window.__race.flag, friends: window.__race.friends }));
+  must(w.shards > 10 && w.flag === 'c23a2e' && w.friends.filter(f => f.wreck).length === 1, 'pieces fly, and the red flag', w); c = await cap(); must(c.includes('wreck'), 'says so', c); await shot('race-wreck');
+  await step(80); v = await R(); must(v.friends.every(f => f.wreck || f.v < 1), 'everyone else stops for the red flag', v.friends); c = await cap(); must(c.includes('OK'), 'both drivers are OK', c);
+  w = await page.evaluate(() => window.__race.friends); must(w.some(f => f.arm), 'the other driver waves a thumbs up', w); await shot('race-wreck-ok');
+  v = await until(q => q.pit, 'to the pits to fix it', 300); must(!v.race && v.friends.every(f => !f.on && !f.wreck), 'the race is over', v);
+  w = await page.evaluate(() => ({ shards: window.__race.shards, flag: window.__race.flag })); must(w.shards === 0 && w.flag === 'e0b82e', 'tidied up', w);
+  v = await until(q => !q.pit, 'fixed', 200); must(v.broke === 0, 'good as new', v);
 
   // ride along
   await place(20, 0, 12); await act('Ride along'); await rest(); await step(6); await shot('race-ride'); await act('Ride along'); await rest(); await step(4);

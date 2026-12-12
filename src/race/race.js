@@ -18,7 +18,7 @@ import { buildRaceControls } from './controls.js';
 const C = { go: false, brake: false, held: false, steer: 0, touched: false };
 const MZ = 1.55, VMAX = 24, G = Math.PI * 2;
 const r = { x: 0, z: 0, yaw: 0, v: 0, i: 0, off: 0, st: 0, wheel: 0, surf: 'road', slide: 0, roll: 0, pitch: 0, k: 0, t: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', rainK: 0, flapK: 0, draft: 0, squeal: 0, broke: 0, jack: 0, lap: 0, cheer: 0, yellow: 0, thumb: 0, seen: {} };
-let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null;
+let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null, shards = null;
 const on = () => S.plan.to === 9;
 const driving = () => on() && settled() && !S.parkState;
 const fadeEl = () => document.getElementById('cabFade');
@@ -33,6 +33,8 @@ function build() {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); drops = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0.5 })); drops.visible = false; drops.frustumCulled = false; scene.add(drops);
     friends = [[0x3f6e9a, 7], [0x4d7a4a, 12], [0xc08a3a, 3]].map(([c, num], n2) => { const f = buildFriend(c, num); f.g.visible = false; T.set.add(f.g); return { ...f, i: 0, off: 0, want: 0, v: 0, n: n2, lap: 0 }; });
     const tg = new THREE.TorusGeometry(0.36, 0.17, 6, 12), tm = new THREE.MeshStandardMaterial({ color: 0x232323, roughness: 0.95 }); debris = []; for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(tg, tm); m.castShadow = true; m.visible = false; T.set.add(m); debris.push({ m, vx: 0, vy: 0, vz: 0 }); }
+    // pieces of wing and bodywork for a big wreck: race car bodies are made to break off in pieces, which soaks up the bump
+    const sg = new THREE.BoxGeometry(0.4, 0.05, 0.26); shards = []; for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6 })); m.castShadow = true; m.visible = false; T.set.add(m); shards.push({ m, vx: 0, vy: 0, vz: 0, spin: 0 }); }
   });
 }
 function toStart(i = 0, off = 0) { const q = T ? T.at(i, off, {}) : { x: 0, z: 0, yaw: 0 }; Object.assign(r, { x: q.x, z: q.z, yaw: q.yaw, v: 0, i: T ? T.ix(i) : 0, off, st: 0, slide: 0, roll: 0, pitch: 0 }); }
@@ -41,6 +43,7 @@ function raceReset() {
   Object.assign(C, { go: false, brake: false, held: false, steer: 0, touched: false });
   if (friends) for (const f of friends) f.g.visible = false;
   if (debris) for (const d of debris) d.m.visible = false;
+  clearWreck();
   if (T) for (const l of T.lights) l.emissiveIntensity = 0;
 }
 
@@ -123,23 +126,69 @@ function hitWall(side) {
   for (let n = 0; n < 10; n++) emit('dust', r.x + (Math.random() - 0.5) * 3, r.z + (Math.random() - 0.5) * 3);
   say('Into the tire wall! The tires squash and soak up the bump, and the halo and belts keep the driver safe', 3);
 }
+// Jasper's change: "Instead of going through the cars it’s going to have a biiiiiiiiiiiiiiiiiiig wreck!!!!" Bumping into a racing
+// friend is a big wreck: both cars spin away, pieces of wing and bodywork fly, sparks and tire smoke, and the red flag
+// stops the race. The true things: the bodywork is made to break off in pieces, which soaks up the bump; the driver
+// sits in a very strong shell with the halo over their head; strong ropes inside, called tethers, keep the wheels on.
+// Both drivers give a thumbs up, and the crew fixes everything in the pits.
+function wreck(f, side) {
+  const s = side >= 0 ? -1 : 1, P = f.g.position;                 // each car spins away from the other
+  r.crash = { t: 0, phase: 'wreck', side: s, v: Math.max(r.v, 6), dir: r.yaw - s * 0.25, spin: s * (4 + r.v * 0.18), f }; r.auto = null; r.slide = 0; r.v = 0; r.yellow = 12;
+  f.wreck = { t: 0, x: P.x, z: P.z, yaw: f.g.rotation.y, v: Math.max(f.v, 6), dir: f.g.rotation.y + s * 0.35, spin: -s * (4 + f.v * 0.15) };
+  if (r.race) r.race.phase = 'red'; T.flagM.color.setHex(0xc23a2e);                // the red flag: everyone stops
+  sfx.crash(); sfx.squeal();
+  const cx = (r.x + P.x) / 2, cz = (r.z + P.z) / 2;
+  shards.forEach((d, n) => { const a = Math.random() * G, sp = 3 + Math.random() * 7; d.m.material.color.setHex(n % 3 ? f.paint : n % 2 ? 0xe8e7e2 : 0x22262a); d.m.visible = true; d.m.position.set(cx + Math.random() - 0.5, 0.6 + Math.random() * 0.6, cz + Math.random() - 0.5); d.vx = Math.sin(a) * sp + Math.sin(r.crash.dir) * 6; d.vz = Math.cos(a) * sp + Math.cos(r.crash.dir) * 6; d.vy = 3 + Math.random() * 6; d.spin = 4 + Math.random() * 10; });
+  for (let n = 0; n < 16; n++) emit(n % 2 ? 'spark' : 'smoke', cx + (Math.random() - 0.5) * 2.5, cz + (Math.random() - 0.5) * 2.5);
+}
+// a car spinning and sliding to a stop: it stops at the tire wall at the latest
+function spinOut(o, dt, hint) {
+  o.v *= Math.exp(-dt * 1.5); o.spin *= Math.exp(-dt * 1.2); if (o.v < 0.3) o.v = 0;
+  const x = o.x + Math.sin(o.dir) * o.v * dt, z = o.z + Math.cos(o.dir) * o.v * dt, n = T.nearest(x, z, hint);
+  if (Math.abs(n.off) < WALL - 1.8) { o.x = x; o.z = z; } else if (o.v > 0) { o.v = 0; o.spin *= 0.4; sfx.thump(); }
+  o.yaw += o.spin * dt;
+  if (o.v > 3 && !reduceMotion && Math.random() < dt * 26) emit(Math.random() < 0.3 ? 'spark' : 'smoke', o.x, o.z);
+  return n;
+}
+function clearWreck() {
+  if (shards) for (const d of shards) d.m.visible = false;
+  if (friends) for (const f of friends) { f.wreck = null; f.arm.visible = false; f.g.rotation.z = 0; }
+  if (T) T.flagM.color.setHex(0xe0b82e);
+}
 function runCrash(dt) {
   const c = r.crash; c.t += dt;
+  if (c.phase === 'wreck') {
+    const me = { x: r.x, z: r.z, yaw: r.yaw, v: c.v, dir: c.dir, spin: c.spin }, n = spinOut(me, dt, r.i);
+    Object.assign(r, { x: me.x, z: me.z, yaw: me.yaw, i: n.i, off: n.off }); c.v = me.v; c.spin = me.spin;
+    r.broke = Math.min(1, r.broke + dt * 4); r.thumb = c.t > 2.4 ? 1 : 0;
+    const f = c.f, w = f.wreck; w.t += dt; spinOut(w, dt, T.ix(Math.round(f.p)));
+    f.g.position.set(w.x, 0.02, w.z); f.g.rotation.y = w.yaw; f.g.rotation.z = w.v > 2 ? Math.sin(w.t * 11) * 0.06 : 0;
+    f.arm.visible = c.t > 2.8; f.arm.rotation.z = -0.25 + Math.sin(r.t * 6) * 0.12;
+    if (c.t > 2.4 && c.t - dt <= 2.4) sfx.cheer();
+    if (c.t > 9.5) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
+    return;
+  }
   if (c.phase === 'hit') {
     r.v *= 1 - Math.min(1, dt * 7); r.x -= Math.sin(r.yaw) * Math.max(0, 0.5 - c.t) * 5 * dt; r.z -= Math.cos(r.yaw) * Math.max(0, 0.5 - c.t) * 5 * dt; r.yaw += c.side * Math.max(0, 1 - c.t) * 1.4 * dt; r.broke = Math.min(1, r.broke + dt * 4);
     r.thumb = c.t > 1.4 ? 1 : 0;
     if (c.t > 4.6) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
-  } else if (c.phase === 'fade' && c.t > 0.5) { r.crash = null; r.thumb = 0; const q = T.at(T.nearest(0, 0).i, PIT.off, {}); Object.assign(r, { x: q.x, z: q.z, yaw: 0, v: 0, off: PIT.off }); r.i = T.nearest(r.x, r.z).i; for (const d of debris) d.m.visible = false; fadeEl().style.opacity = '0'; startPit(true); }
+  } else if (c.phase === 'fade' && c.t > 0.5) {
+    if (c.f) { r.race = null; r.draft = 0; S.on.race = false; press('race', false); for (const f of friends) f.g.visible = false; for (const l of T.lights) l.emissiveIntensity = 0; clearWreck(); }
+    r.crash = null; r.thumb = 0; const q = T.at(T.nearest(0, 0).i, PIT.off, {}); Object.assign(r, { x: q.x, z: q.z, yaw: 0, v: 0, off: PIT.off }); r.i = T.nearest(r.x, r.z).i; for (const d of debris) d.m.visible = false; fadeEl().style.opacity = '0'; startPit(true); }
 }
 function emit(kind, x, z) {
   const p = puffs.find(q => q.t >= q.life); if (!p) return;
-  const big = kind === 'dust' ? 0.3 : 0.22;
-  Object.assign(p, { t: 0, life: kind === 'spray' ? 0.7 : 1.1, x, y: 0.2, z, vx: (Math.random() - 0.5) * 1.5, vy: kind === 'spray' ? 2 : 1, vz: (Math.random() - 0.5) * 1.5, big: big * (0.7 + Math.random() * 0.6), a: kind === 'dust' ? 0.5 : 0.35 });
-  p.m.material.color.setHex(kind === 'dust' ? 0xcbb88d : kind === 'spray' ? 0xdfe8ee : 0xf0f0ee); p.m.visible = true;
+  const big = kind === 'dust' ? 0.3 : kind === 'spark' ? 0.09 : 0.22, spark = kind === 'spark';
+  Object.assign(p, { t: 0, life: kind === 'spray' ? 0.7 : spark ? 0.4 : 1.1, x, y: spark ? 0.4 : 0.2, z, vx: (Math.random() - 0.5) * (spark ? 8 : 1.5), vy: kind === 'spray' ? 2 : spark ? 3 : 1, vz: (Math.random() - 0.5) * (spark ? 8 : 1.5), big: big * (0.7 + Math.random() * 0.6), a: kind === 'dust' ? 0.5 : spark ? 0.95 : 0.35 });
+  p.m.material.color.setHex(kind === 'dust' ? 0xcbb88d : kind === 'spray' ? 0xdfe8ee : spark ? 0xffb04a : 0xf0f0ee); p.m.visible = true;
 }
 function runPuffs(dt) {
   for (const p of puffs) { if (p.t >= p.life) { p.m.visible = false; continue; } p.t += dt; const u = p.t / p.life; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.m.position.set(p.x - r.x, p.y, p.z - r.z + MZ); const s = p.big * (1 + u * 2.6); p.m.scale.set(s, s * 0.7, s); p.m.material.opacity = p.a * Math.min(1, u * 6) * (1 - u); }
-  for (const d of debris) if (d.m.visible) { d.vy -= 9.8 * dt; const m = d.m; m.position.x += d.vx * dt; m.position.y += d.vy * dt; m.position.z += d.vz * dt; if (m.position.y < 0.2) { m.position.y = 0.2; d.vy = Math.abs(d.vy) * 0.4; d.vx *= 0.7; d.vz *= 0.7; d.spin *= 0.6; } m.rotation.x += d.spin * dt; m.rotation.z += d.spin * 0.7 * dt; }
+  for (const d of shards) if (d.m.visible) fly(d, dt, 0.05);
+  for (const d of debris) if (d.m.visible) fly(d, dt, 0.2);
+}
+function fly(d, dt, floor) {
+  { d.vy -= 9.8 * dt; const m = d.m; m.position.x += d.vx * dt; m.position.y += d.vy * dt; m.position.z += d.vz * dt; if (m.position.y < floor) { m.position.y = floor; d.vy = Math.abs(d.vy) * 0.4; d.vx *= 0.7; d.vz *= 0.7; d.spin *= 0.6; } m.rotation.x += d.spin * dt; m.rotation.z += d.spin * 0.7 * dt; }
 }
 
 // ---------- the pit stop: the crew runs in, the car goes up on two jacks, four tires off, four tires on ----------
@@ -191,8 +240,9 @@ function runRace(dt) {
     say(ahead === 0 ? 'The checkered flag! Across the line first. The whole crowd waves' : 'The checkered flag! The racers wave to each other: good race!', 5);
   }
   for (const f of friends) {
+    if (f.wreck) continue;
     const P = T.P[T.ix(f.p)], gap = mine - f.p;               // gap: how far behind him this friend is
-    let want = R.phase === 'lights' ? 0 : Math.min(VMAX - 1.5 + f.n * 0.4, P.vmax) * (0.86 + 0.03 * f.n) * (S.on.rain ? 0.8 : 1); if (R.phase === 'done') want *= 0.6;
+    let want = R.phase === 'lights' || R.phase === 'red' ? 0 : Math.min(VMAX - 1.5 + f.n * 0.4, P.vmax) * (0.86 + 0.03 * f.n) * (S.on.rain ? 0.8 : 1); if (R.phase === 'done') want *= 0.6;
     // friends leave room: they steer around, and never bump into anyone
     f.want = [1.8, -1.8, 0][f.n];
     for (const o of [{ p: mine, off: r.off, v: r.v }, ...friends]) { if (o === f) continue; const d = o.p - f.p; if (Math.abs(d) < 9 && Math.abs(o.off - f.off) < 2.8) f.want = o.off > 0.5 ? Math.min(f.want, o.off - 3.2) : Math.max(f.want, o.off + 3.2); if (d > 0 && d < 7 && Math.abs(o.off - f.off) < 2.2) want = Math.min(want, Math.max(0, o.v - 0.5)); }
@@ -201,8 +251,12 @@ function runRace(dt) {
     const fi = Math.floor(f.p), u = f.p - fi, a = T.at(fi, f.off, {}), b = T.at(fi + 1, f.off, {}); f.g.position.set(a.x + (b.x - a.x) * u, 0.02, a.z + (b.z - a.z) * u); f.g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
     for (const w of f.wheels) w.rotation.x += f.v * dt / 0.5;
   }
-  // he can't drive through a friend either: close behind, he slows to match
-  for (const f of friends) { const d = f.p - mine; if (d > 0 && d < 5.4 && Math.abs(f.off - r.off) < 1.9 && r.v > f.v) r.v = Math.max(f.v - 0.5, 0); }
+  // he can't drive through a friend: tucked in close behind and gently, he slows to match; a real bump is a big wreck
+  if ((R.phase === 'go' || R.phase === 'done') && !r.crash) for (const f of friends) {
+    const d = (f.p - mine) * T.step, side = f.off - r.off, fast = r.v + f.v > 3;
+    if (Math.abs(d) < 4.2 && Math.abs(side) < 1.8 && fast) { wreck(f, side); break; }
+    if (d > 0 && d < 5.4 && Math.abs(side) < 1.9 && r.v > f.v) { if (r.v - f.v > 7) { wreck(f, side); break; } r.v = Math.max(f.v - 0.5, 0); }
+  }
   // tucked in close behind another car, there's less air to push: that's drafting
   const tow = friends.some(f => { const d = f.p - mine; return d > 5 && d < 17 && Math.abs(f.off - r.off) < 1.8 && f.v > 8; }); r.draft += ((tow ? 1 : 0) - r.draft) * Math.min(1, dt * 2);
 }
@@ -229,6 +283,7 @@ const atStart = () => Math.hypot(r.x, r.z) < 0.1 && Math.abs(wrapA(r.yaw)) < 0.0
 
 function raceCaption() {
   if (r.home) return r.home === 'grid' ? 'To the starting grid' : 'Back to the start line';
+  if (r.crash && r.crash.f) { const t = r.crash.t; return t < 1.6 ? 'CRASH! A biiiig wreck!' : t < 3.4 ? 'Red flag! Every car stops, so the marshals can help' : t < 5.8 ? 'Thumbs up from both drivers: we\'re OK! A super strong shell and the halo kept them safe' : t < 8 ? 'Pieces broke off to soak up the bump. Strong ropes called tethers kept the wheels on' : 'Off to the pits to fix both cars'; }
   if (r.crash) return r.crash.t > 1.4 ? 'The driver gives a thumbs up: I\'m OK!' : 'Into the soft tire wall!';
   if (r.pit) return r.pit.t < 1.1 ? 'The crew runs in' : r.pit.t < 2.2 ? 'Up on the jacks. Old tires off!' : r.pit.t < 4 ? 'New tires on!' : 'Down, and go!';
   if (r.auto === 'pit') return Math.abs(T.P[r.i].x) < 3 && T.zOf(r.i) > PIT.z0 && T.zOf(r.i) < 2 ? 'In the pit lane everyone drives slowly, to keep the crew safe' : 'Coming in to the pits. The team is ready';
@@ -242,6 +297,7 @@ function raceCaption() {
   if (r.v < -0.3) return 'Backing up';
   if (Math.abs(r.v) < 0.3) { if (Math.abs(r.x - PIT.off) < 2 && Math.abs(r.z) < 4) return 'Hold Go to leave the pits'; return r.lap || r.i > 4 ? 'Hold Go to drive' : 'Race car mode! Hold Go. Turn the wheel if you want to steer'; }
   if (r.race && r.race.phase === 'done') return 'What a race! One more easy lap to cool down';
+  if (S.night && r.rainK > 0.6 && Math.floor(r.t / 8) % 2 === 0) return 'The wet road is smooth like a mirror, so the moonlight shines on it';     // a real thing to notice: a wet road is a mirror
   if (S.on.rain && r.tires === 'rain') return 'The grooves in rain tires squeeze the water out of the way';
   if (C.brake) return 'Braking! All that speed turns into heat in the brakes';
   // the road ahead
@@ -335,10 +391,12 @@ function raceView() {
   const up = driving() && !!T;
   if (!up) return { on: false, zoom: 0 };
   if (r.pit) return { on: true, chase: true, yaw: r.yaw, theta: -0.75, phi: 1.1, zoom: 0.25 };
+  if (r.crash && r.crash.f) return { on: true, chase: true, yaw: r.yaw, theta: r.crash.dir + 0.9, phi: 1.05, zoom: 0.55 };     // the wreck: step back to see both cars
   if (r.crash) return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + 0.8, phi: 1.1, zoom: 0.2 };
-  const go = r.v > 1.5;
   if (r.race && r.race.phase === 'lights') return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + Math.PI - 0.05, phi: 1.4, zoom: 0.35, quick: 1.6 };      // looking up at the five lights
-  return { on: true, chase: go, yaw: r.yaw, theta: r.yaw + Math.PI - 0.12, phi: 1.2, zoom: 0.12 * c01(r.v / 20), quick: 1.6 };
+  // driving: the camera stays right behind the car, even stopped, so turning the wheel left always turns it left on the screen
+  const hands = C.go || C.brake || C.held;
+  return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + Math.PI - 0.12, phi: 1.2, zoom: 0.12 * c01(r.v / 20), quick: hands ? 3 : 1.6 };
 }
 // ride along: real race cars carry a little camera on top, just behind the driver's head, looking out over the nose
 const _p = new THREE.Vector3();
@@ -351,5 +409,5 @@ function raceEye(camera) {
   _p.set(-r.st * 1.5, 0.35 + rig.bot.position.y, 9).applyMatrix4(flyerRef.matrixWorld); camera.lookAt(_p);
 }
 
-window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible })) : []; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; } };
+window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; } };
 export { placeRace, raceAct, raceCaption, raceEye, racePose, raceReset, raceView, runRaceCar };
