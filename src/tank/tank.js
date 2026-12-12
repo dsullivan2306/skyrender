@@ -635,11 +635,19 @@ function tankView() {
   const shot = shells && shells.some(s => s.live);
   const lk = t.lock ? 1 : 0;
   if (up && t.fall) return { on: true, chase: true, yaw: t.yaw, theta: t.fall.phase === 'slide' || t.fall.phase === 'bump' ? Math.atan2(t.fall.dx, t.fall.dz) + 0.75 : t.fall.phase === 'crash' ? t.yaw + 1.1 : t.yaw + Math.PI - 0.5, phi: 1.12, zoom: 0.3, lean: 0, lx: 0, lz: 0 };
-  const view = up && V && !moving && !shot && !t.lock && near(MTN, MTN.top);       // on top of the mountain: a slow look all around
-  if (view) return { on: true, chase: true, yaw: t.yaw, theta: t.t * 0.12, phi: 1.02, zoom: 1.0, lean: 0, lx: 0, lz: 0 };
+  // While he drives, the camera stays right behind the tank, so pushing the stick up always drives it up the screen and
+  // left always turns it left (the stick steers the tank, not the picture). Only once he has let go of the stick (or the
+  // levers) for a little while does it look around: all around from the mountain top, over the turret at the range.
+  // The moment he drives again, it hurries back behind.
+  const hands = !!(C.sx || C.sy) || (C.mode === 'levers' && (C.L !== 0.5 || C.R !== 0.5)) || !!t.auto;
+  if (hands || moving) t.handsT = t.t;
+  const quiet = t.t - (t.handsT ?? -9), back = hands ? 4 : 1.4;
+  const view = up && V && !moving && !shot && !t.lock && quiet > 4 && near(MTN, MTN.top);       // on top of the mountain: a slow look all around
+  if (view) return { on: true, chase: true, yaw: t.yaw, theta: t.yaw + Math.PI + (t.t - t.handsT - 4) * 0.12, phi: 1.02, zoom: 1.0, lean: 0, lx: 0, lz: 0 };
   // at the practice range: stand behind the turret and look out over the targets
-  if (up && !moving && rangeDist() < 32) return { on: true, chase: true, yaw: t.yaw, theta: t.aimW + Math.PI - 0.12, phi: 1.2, zoom: 0.8, lean: 0.12, lx: (t.lock ? t.lock.g.x : RANGE.x) - t.x, lz: (t.lock ? t.lock.g.z : RANGE.z) - t.z };
-  return { on: up, chase: up && (moving || shot || !!t.lock), yaw: t.yaw, theta: (shot || t.lock) ? t.aimW + Math.PI - 0.25 : undefined, phi: t.lock || shot ? 1.08 : 1.15, zoom: up ? 0.1 + 0.15 * lk : 0,
+  if (up && !moving && !hands && quiet > 1.2 && rangeDist() < 32) return { on: true, chase: true, yaw: t.yaw, theta: t.aimW + Math.PI - 0.12, phi: 1.2, zoom: 0.8, lean: 0.12, lx: (t.lock ? t.lock.g.x : RANGE.x) - t.x, lz: (t.lock ? t.lock.g.z : RANGE.z) - t.z };
+  const aimed = (shot || t.lock) && !hands;
+  return { on: up, chase: up, yaw: t.yaw, theta: aimed ? t.aimW + Math.PI - 0.25 : t.yaw + Math.PI - 0.2, quick: back, phi: aimed ? 1.08 : 1.15, zoom: up ? 0.1 + 0.15 * lk : 0,
     lean: up && t.lock ? 0.12 : 0, lx: t.lock ? t.lock.g.x - t.x : 0, lz: t.lock ? t.lock.g.z - t.z : 0 };
 }
 

@@ -1,8 +1,9 @@
 import { S, say } from './state.js';
 
-// One star fact a night. Each time night falls (the Day and Night button, or bedtime), a small star chart shows one
+// One star fact a day. The first time night falls on a new day (the Day and Night button), a small star chart shows one
 // real constellation or star, drawn from the real shape of the sky, and the caption tells one true thing about it.
-// The next night brings the next one. Which one is next is kept only on this device. The page only.
+// After a few seconds the chart tucks away, so the night is just the night again. More nights the same day stay quiet;
+// tomorrow brings the next one. Which one is next, and when the last one came, is kept only on this device. The page only.
 // Star spots are roughly where they sit in the real sky: x to the east (left on a sky chart is east), y up.
 const SKY = [
   { name: 'The Big Dipper', fact: 'The two stars at the end of the cup point straight to the North Star.',
@@ -30,10 +31,12 @@ const SKY = [
   { name: 'The Andromeda Galaxy', fact: 'That faint smudge is a whole galaxy of stars, the farthest thing you can see with just your eyes. Its light left it two and a half million years ago.',
     stars: [], lines: [], galaxy: true },
 ];
-const KEY = 'skyrender-star';
-let card = null, shown = -1, wasNight = false;
-const load = () => { try { return +(localStorage.getItem(KEY) || 0) || 0; } catch { return 0; } };
-const store = v => { try { localStorage.setItem(KEY, String(v)); } catch { /* not remembered */ } };
+const KEY = 'skyrender-star', DAY = 'skyrender-star-day', SHOW = 10000;    // the chart stays 10 seconds
+let card = null, shown = -1, wasNight = false, until = 0;
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const put = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* not remembered */ } };
+const load = () => +(get(KEY) || 0) || 0;
 
 function draw(i) {
   const s = SKY[i % SKY.length], cv = card.querySelector('canvas'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
@@ -51,13 +54,13 @@ function draw(i) {
 function runStars() {
   if (!card) { card = document.createElement('figure'); card.id = 'stars'; card.hidden = true; const cv = document.createElement('canvas'); cv.width = 360; cv.height = 200; card.append(cv, document.createElement('figcaption')); document.querySelector('.voice').append(card); }   // the chart sits in the caption card, under the fact
   const night = S.night && S.alt < 30 && !S.away && !document.body.classList.contains('in-cabin');
-  if (night && !wasNight) {
-    const i = load(); shown = i; draw(i); store(i + 1);
-    const s = SKY[i % SKY.length]; if (!S.parkState) say(s.name + '! ' + s.fact, 7);
+  if (night && !wasNight && !S.parkState && +(get(DAY) ?? -1) !== today()) {     // not at bedtime: that's for good night
+    const i = load(); shown = i; draw(i); put(KEY, i + 1); put(DAY, today()); until = Date.now() + SHOW;
+    const s = SKY[i % SKY.length]; say(s.name + '! ' + s.fact, 7);
   }
   wasNight = night;
-  const want = night && shown >= 0;
+  const want = night && shown >= 0 && Date.now() < until;
   if (card.hidden === want) card.hidden = !want;
 }
-window.__stars = { SKY, get shown() { return shown; } };
+window.__stars = { SKY, get shown() { return shown; }, tomorrow: () => put(DAY, -1) };
 export { runStars };

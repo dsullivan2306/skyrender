@@ -14,6 +14,8 @@ const Q = {
     ['I wonder what the airport looks like to a bird flying over it?', 'Nobody knows for sure. What do you think a bird would notice first?'],
     ['I wonder why planes take off into the wind?', 'Air rushing over the wings is what lifts them. Flying into the wind gives the wings more air, so they lift off sooner.'],
     ['I wonder how pilots find each other in the dark?', 'Radar! It sends out radio waves and listens for them to bounce back, like shouting across a canyon and hearing an echo.'],
+    ['I wonder if you could touch a cloud?', 'A cloud is billions of tiny drops of water floating in the air. Fly into one and it\'s like thick fog: cool and wet, with nothing to stand on.'],
+    ['I wonder why the sky is blue?', 'Sunlight is every color of the rainbow mixed together. The air bounces the blue light all around the sky, so blue comes at you from everywhere.'],
   ],
   space: [
     ['I wonder why the stars don\'t twinkle up here?', 'Twinkling comes from air wobbling the starlight. Space has no air, so the stars shine steady.'],
@@ -69,6 +71,7 @@ const Q = {
     ['I wonder what the ducks think of the blade wind?', 'What do you think? A storm? A giant bird?'],
     ['I wonder why the hospital pad has a red H?', 'H means helicopters land here. A red H in a white cross means it\'s a hospital pad.'],
     ['I wonder what a helicopter and a boomerang have in common?', 'They both fly on spinning wings! Each blade is a wing, and a boomerang is two little wings joined together.'],
+    ['I wonder why the sky turns orange at sunset?', 'Low in the sky, sunlight goes through much more air to reach you. The air bounces the blue away on the trip, and the reds and oranges are left.'],
   ],
   tank: [
     ['I wonder why tanks have tracks instead of wheels?', 'Tracks spread the weight over lots of ground, so a heavy tank doesn\'t sink in mud or snow.'],
@@ -76,12 +79,15 @@ const Q = {
     ['I wonder why the trail goes around the mountain instead of straight up?', 'Going around is longer, but each bit climbs only a little. That\'s how roads climb mountains.'],
     ['I wonder how many steel plates are on one track?', 'Count them! Each plate is the same, over and over: a pattern. Each track here has 28.'],
     ['I wonder why a boat floats but a tank sinks?', 'A boat is full of air, so it\'s buoyant: light for its size. A tank is packed with heavy steel.'],
+    ['I wonder why pine trees are shaped like cones?', 'The branches slope down, so heavy snow slides off instead of breaking them. And each layer of branches can reach out to catch some sunlight.'],
   ],
   race: [
     ['I wonder why a race car has wings if it doesn\'t fly?', 'Its wings are a plane\'s wings turned upside down. Instead of lifting the car up, the air pushes it down, so the tires grip.'],
     ['I wonder why race tires are smooth?', 'Smooth rubber touches more of the road, so it grips better. Rain tires need grooves, to squeeze the water out of the way.'],
     ['I wonder how a pit crew changes four tires so fast?', 'Everyone has one job, and they all do it at the same time. They practice it hundreds of times.'],
     ['I wonder why the road bends so much?', 'What do you think? If you drew a race track, what shape would it be?'],
+    ['I wonder why a wet road shines at night?', 'Water fills all the tiny bumps in the road, so it\'s smooth like a mirror. The moonlight bounces right off it into your eyes.'],
+    ['I wonder why race cars break into pieces in a crash?', 'Breaking off soaks up the bump, like a bike helmet does. The driver sits inside a super strong shell that doesn\'t break.'],
   ],
   bird: [
     ['I wonder how a hummingbird stays still in the air?', 'Its wings draw a sideways figure eight, so they push air down on the way forward and on the way back. Try Slow motion.'],
