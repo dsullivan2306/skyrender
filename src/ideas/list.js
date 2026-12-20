@@ -36,4 +36,6 @@ export const IDEAS = [
     when: '2026-12-10', what: 'Tap Race car and drive Jasper Raceway: pit stops, rain, and racing friends. Tap Bird to be a hummingbird in a giant garden, and call the blue jay' },
   { words: 'Instead of going through the cars it\u2019s going to have a biiiiiiiiiiiiiiiiiiig wreck!!!!',
     when: '2026-12-12', what: 'Race friends, then bump into one: a big wreck! Pieces fly, the red flag comes out, both drivers give a thumbs up, and the crew fixes the cars' },
+  { words: "If I Jasper spins the steering wheel just gently it will not have any 😱 wreck,!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!,",
+    when: '2026-12-12', what: 'Steer gently into a racing friend and it\u2019s just a little tap. Steer in hard and it\u2019s a big wreck' },
 ];

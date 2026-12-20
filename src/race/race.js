@@ -37,7 +37,7 @@ function build() {
     const sg = new THREE.BoxGeometry(0.4, 0.05, 0.26); shards = []; for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6 })); m.castShadow = true; m.visible = false; T.set.add(m); shards.push({ m, vx: 0, vy: 0, vz: 0, spin: 0 }); }
   });
 }
-function toStart(i = 0, off = 0) { const q = T ? T.at(i, off, {}) : { x: 0, z: 0, yaw: 0 }; Object.assign(r, { x: q.x, z: q.z, yaw: q.yaw, v: 0, i: T ? T.ix(i) : 0, off, st: 0, slide: 0, roll: 0, pitch: 0 }); }
+function toStart(i = 0, off = 0) { const q = T ? T.at(i, off, {}) : { x: 0, z: 0, yaw: 0 }; Object.assign(r, { x: q.x, z: q.z, yaw: q.yaw, v: 0, i: T ? T.ix(i) : 0, off, offV: 0, st: 0, slide: 0, roll: 0, pitch: 0 }); }
 function raceReset() {
   toStart(); Object.assign(r, { x: 0, z: 0, yaw: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', flapK: 0, draft: 0, broke: 0, jack: 0, lap: 0, yellow: 0, thumb: 0, surf: 'road' });
   Object.assign(C, { go: false, brake: false, held: false, steer: 0, touched: false });
@@ -94,7 +94,7 @@ function drive(dt) {
   r.yaw += turn * dt; r.roll += (turn * r.v * 0.0016 - r.roll) * Math.min(1, dt * 5);
   const acc = (go ? 1 : 0) - (brake && r.v > 1 ? 1.4 : 0); r.pitch += (-acc * 0.008 - r.pitch) * Math.min(1, dt * 5);
   r.x += Math.sin(r.yaw) * r.v * dt; r.z += Math.cos(r.yaw) * r.v * dt;
-  const was = r.i, n = T.nearest(r.x, r.z, r.i); r.i = n.i; r.off = n.off;
+  const was = r.i, n = T.nearest(r.x, r.z, r.i); r.offV = dt > 0 ? (n.off - r.off) / dt : 0; r.i = n.i; r.off = n.off;      // offV: how fast it's moving sideways
   if (was > T.N * 0.9 && r.i < T.N * 0.1 && r.v > 0) { r.lap++; r.cheer = 4; if (!r.race) say(['A whole lap! The crowd cheers', 'Another lap around Jasper Raceway', 'Round and round! Hear the crowd?'][(r.lap - 1) % 3], 2.6); sfx.cheer(); }
   if (was < T.N * 0.1 && r.i > T.N * 0.9 && r.v < 0) r.lap--;
   // the tire wall, and the pit wall
@@ -136,10 +136,17 @@ function wreck(f, side) {
   r.crash = { t: 0, phase: 'wreck', side: s, v: Math.max(r.v, 6), dir: r.yaw - s * 0.25, spin: s * (4 + r.v * 0.18), f }; r.auto = null; r.slide = 0; r.v = 0; r.yellow = 12;
   f.wreck = { t: 0, x: P.x, z: P.z, yaw: f.g.rotation.y, v: Math.max(f.v, 6), dir: f.g.rotation.y + s * 0.35, spin: -s * (4 + f.v * 0.15) };
   if (r.race) r.race.phase = 'red'; T.flagM.color.setHex(0xc23a2e);                // the red flag: everyone stops
-  sfx.crash(); sfx.squeal();
+  sfx.crash(); sfx.squeal(); say('CRASH! A biiiig wreck!', 1.6);
   const cx = (r.x + P.x) / 2, cz = (r.z + P.z) / 2;
   shards.forEach((d, n) => { const a = Math.random() * G, sp = 3 + Math.random() * 7; d.m.material.color.setHex(n % 3 ? f.paint : n % 2 ? 0xe8e7e2 : 0x22262a); d.m.visible = true; d.m.position.set(cx + Math.random() - 0.5, 0.6 + Math.random() * 0.6, cz + Math.random() - 0.5); d.vx = Math.sin(a) * sp + Math.sin(r.crash.dir) * 6; d.vz = Math.cos(a) * sp + Math.cos(r.crash.dir) * 6; d.vy = 3 + Math.random() * 6; d.spin = 4 + Math.random() * 10; });
   for (let n = 0; n < 16; n++) emit(n % 2 ? 'spark' : 'smoke', cx + (Math.random() - 0.5) * 2.5, cz + (Math.random() - 0.5) * 2.5);
+}
+// a gentle touch: the two cars bump apart and carry on
+const HARD = 3;                 // coming together sideways faster than this (steps a second) is a wreck; slower is a tap
+function tap(f, s) {
+  const keep = f.off - s * 1.85, q = T.at(r.i, keep, {}); r.x = q.x; r.z = q.z; r.off = keep; r.offV = 0; r.yaw -= s * 0.04 * Math.sign(r.v || 1);
+  f.off = Math.max(-4.5, Math.min(4.5, f.off + s * 0.25)); f.offV = 0;
+  if (r.tapT <= 0) { r.tapT = 2; r.taps = (r.taps || 0) + 1; sfx.thump(); say('Just a little tap! Gentle steering, so no wreck', 2.6); }
 }
 // a car spinning and sliding to a stop: it stops at the tire wall at the latest
 function spinOut(o, dt, hint) {
@@ -247,14 +254,21 @@ function runRace(dt) {
     f.want = [1.8, -1.8, 0][f.n];
     for (const o of [{ p: mine, off: r.off, v: r.v }, ...friends]) { if (o === f) continue; const d = o.p - f.p; if (Math.abs(d) < 9 && Math.abs(o.off - f.off) < 2.8) f.want = o.off > 0.5 ? Math.min(f.want, o.off - 3.2) : Math.max(f.want, o.off + 3.2); if (d > 0 && d < 7 && Math.abs(o.off - f.off) < 2.2) want = Math.min(want, Math.max(0, o.v - 0.5)); }
     f.want = Math.max(-4, Math.min(4, f.want));
-    f.v += Math.max(-14 * dt, Math.min(7 * dt, want - f.v)); f.p += f.v * dt / T.step; f.off += Math.max(-2.2 * dt, Math.min(2.2 * dt, f.want - f.off)) * Math.min(1, f.v / 4);
+    const o0 = f.off; f.v += Math.max(-14 * dt, Math.min(7 * dt, want - f.v)); f.p += f.v * dt / T.step; f.off += Math.max(-2.2 * dt, Math.min(2.2 * dt, f.want - f.off)) * Math.min(1, f.v / 4); f.offV = dt > 0 ? (f.off - o0) / dt : 0;
     const fi = Math.floor(f.p), u = f.p - fi, a = T.at(fi, f.off, {}), b = T.at(fi + 1, f.off, {}); f.g.position.set(a.x + (b.x - a.x) * u, 0.02, a.z + (b.z - a.z) * u); f.g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
     for (const w of f.wheels) w.rotation.x += f.v * dt / 0.5;
   }
-  // he can't drive through a friend: tucked in close behind and gently, he slows to match; a real bump is a big wreck
+  // He can't drive through a friend. Jasper's change: "If I Jasper spins the steering wheel just gently it will not have
+  // any 😱 wreck,!!!": steering gently into a friend's side is just a tap (the cars bump apart, the way real racers sometimes
+  // rub wheels), and only steering in hard, or ramming from behind, is a big wreck. Tucked in close behind, gently, he
+  // slows to match. How hard is measured by how fast the two cars are coming together sideways.
+  r.tapT = Math.max(0, (r.tapT || 0) - dt);
   if ((R.phase === 'go' || R.phase === 'done') && !r.crash) for (const f of friends) {
-    const d = (f.p - mine) * T.step, side = f.off - r.off, fast = r.v + f.v > 3;
-    if (Math.abs(d) < 4.2 && Math.abs(side) < 1.8 && fast) { wreck(f, side); break; }
+    const d = (f.p - mine) * T.step, side = f.off - r.off, s = Math.sign(side) || 1, closing = ((r.offV || 0) - (f.offV || 0)) * s;
+    if (Math.abs(d) < 4.2 && Math.abs(side) < 1.8 && r.v + f.v > 3) {
+      if (closing > HARD) { wreck(f, side); break; }
+      tap(f, s); break;
+    }
     if (d > 0 && d < 5.4 && Math.abs(side) < 1.9 && r.v > f.v) { if (r.v - f.v > 7) { wreck(f, side); break; } r.v = Math.max(f.v - 0.5, 0); }
   }
   // tucked in close behind another car, there's less air to push: that's drafting
@@ -409,5 +423,5 @@ function raceEye(camera) {
   _p.set(-r.st * 1.5, 0.35 + rig.bot.position.y, 9).applyMatrix4(flyerRef.matrixWorld); camera.lookAt(_p);
 }
 
-window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; } };
+window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; } };
 export { placeRace, raceAct, raceCaption, raceEye, racePose, raceReset, raceView, runRaceCar };

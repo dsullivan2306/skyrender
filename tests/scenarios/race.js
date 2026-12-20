@@ -47,7 +47,12 @@ export default async ({ page, step, shot, act, click }) => {
 
   // Jasper's change: "Instead of going through the cars it’s going to have a biiiiiiiiiiiiiiiiiiig wreck!!!!"
   await act('Race friends'); await rest(); v = await until(q => q.race === 'go', 'lights out again', 600); await step(40);
-  await page.evaluate(() => { const g = window.__race, f = g.friends[1]; g.place(f.p - 2, f.off + 1.2, f.v + 3); g.r.lap = Math.floor(f.p / g.track.N); });
+  // Jasper's next change: "If I Jasper spins the steering wheel just gently it will not have any 😱 wreck": a gentle touch is a tap
+  await page.evaluate(() => { const g = window.__race, f = g.friends[1]; g.place(f.p - 1, f.off + 1.5, f.v); g.r.lap = Math.floor(f.p / g.track.N); });
+  await step(3); v = await R(); let taps = await page.evaluate(() => window.__race.taps); c = await cap();
+  must(!v.crash && taps === 1 && c.includes('tap'), 'gently: just a tap, no wreck', { crash: v.crash, taps, c }); await shot('race-tap'); await step(20); v = await R(); must(!v.crash && v.race === 'go', 'and the race goes on', v);
+  // steering in hard is still a big wreck
+  await page.evaluate(() => { const g = window.__race, f = g.friends[1], T = g.track; g.place(f.p, f.off + 2.6, f.v); g.r.lap = Math.floor(f.p / T.N); const a = T.at(f.p, f.off + 2.6, {}), b = T.at(f.p + 6, f.off, {}); g.r.yaw = Math.atan2(b.x - a.x, b.z - a.z); });
   v = await until(q => q.crash === 'wreck', 'a big wreck, not driving through', 20, 1); await step(8);
   let w = await page.evaluate(() => ({ shards: window.__race.shards, flag: window.__race.flag, friends: window.__race.friends }));
   must(w.shards > 10 && w.flag === 'c23a2e' && w.friends.filter(f => f.wreck).length === 1, 'pieces fly, and the red flag', w); c = await cap(); must(c.includes('wreck'), 'says so', c); await shot('race-wreck');
