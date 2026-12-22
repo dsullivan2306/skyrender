@@ -105,7 +105,7 @@ const S = {
   // tank (tank/tank.js): away from home, so a new mode waits until it's back
   tankAway: false, tankSpeed: 0,
   // race car (race/race.js): the same, and how fast it's going
-  raceAway: false, raceSpeed: 0,
+  raceAway: false, raceSpeed: 0, raceIndoors: false,
   // hummingbird (bird/bird.js): the same, and how hard its wings are humming
   birdAway: false, birdHum: 0,
   // toggles: which are switched on, and how far each has animated

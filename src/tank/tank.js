@@ -175,7 +175,7 @@ function under(x, z) {
   const g = groundAt(V, x, z);
   if (g.place === 'creek') return { y: 0.05, kind: 'river' };
   if (g.kind === 'water') return { y: 0.05 - lakeDepth(x, z), kind: 'water' };
-  if (g.place === 'hospital') return { y: g.y, kind: 'building' };
+  if (g.place === 'hospital' || g.place === 'hotel') return { y: g.y, kind: 'building' };
   if (g.kind === 'trees') return { y: hillAt(x, z), kind: 'trees' };
   if (Math.abs(x - BERM.x) < 3.4 && z > BERM.z0 && z < BERM.z1) return { y: 0, kind: 'berm' };
   return { y: g.y, kind: g.place === 'mountain' ? 'pad' : g.kind };

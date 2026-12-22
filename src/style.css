@@ -168,8 +168,8 @@ body.in-dock #acts { visibility: hidden; } body.in-dock .util #park { visibility
 #snap figcaption, #xray figcaption { padding-top: 4px; font-size: 0.8rem; font-weight: 600; text-align: center; color: #2a2a2a; }
 
 /* The helicopter's controls: blades and lift levers on the left, stick and pedals on the right */
-#heli, #tankc, #racec, #birdc { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#heli[hidden], #tankc[hidden], #racec[hidden], #birdc[hidden] { display: none; }
+#heli, #tankc, #racec, #birdc, #walkc { position: fixed; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 16px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#heli[hidden], #tankc[hidden], #racec[hidden], #birdc[hidden], #walkc[hidden] { display: none; }
 .tank-col { display: flex; flex-direction: column; gap: 6px; align-self: flex-end; }
 #tankc .pedals { flex-direction: column; }
 .heli-side { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
@@ -212,7 +212,7 @@ body.in-dock #acts { visibility: hidden; } body.in-dock .util #park { visibility
 @media (max-width: 560px) { .bird-col .rpedal { width: 84px; height: 62px; } .stick.big { width: 128px; height: 128px; } .rwheel { width: 128px; height: 128px; } .rpedal { width: 74px; height: 104px; } .rpedal.go { height: 128px; } }
 body.in-heli .scrub, body.in-cabin .scrub, body.busy .scrub { display: none; }
 body.busy #acts { visibility: hidden; }
-@media (max-width: 560px) { #heli, #tankc, #racec, #birdc { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }
+@media (max-width: 560px) { #heli, #tankc, #racec, #birdc, #walkc { padding: 0 10px; } .heli-side { gap: 8px; } .lever { width: 58px; } .stick { width: 120px; height: 120px; } .pedal { padding: 11px 10px; font-size: .78rem; } }
 /* a narrow phone: the caption card takes the top, and the buttons sit just below it */
 @media (max-width: 560px) { .voice { width: auto; max-width: none; right: 12px; } .side { top: calc(var(--voice, 130px) + 22px + env(safe-area-inset-top, 0px)); } .util { max-width: none; } }
 #speed { position: fixed; left: 12px; bottom: calc(var(--bar, 70px) + 8px); z-index: 9; padding: 4px 10px; border-radius: 8px; background: var(--bg); font-size: .8rem; pointer-events: none; }   /* only with ?speed in the address */

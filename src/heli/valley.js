@@ -6,9 +6,11 @@ import { makePerson, signTex } from '../people/people.js';
 import { buildTrail, trailAt } from './trail.js';
 import { buildCreek, creekAt, runCreek } from './creek.js';
 import { buildNest, runNest } from './nest.js';
+import { buildHotel, hotelAt, HOTEL } from './hotel.js';
 
 // Jasper's Valley: where the helicopter flies. The home landing pad is in the middle. Around it: a hospital with a
-// landing pad on the roof, Lookout Mountain with a pad on top, and Mirror Lake. Functions only; heli.js builds it the
+// landing pad on the roof, Lookout Mountain with a pad on top, Mirror Lake (Jasper calls it Soubien Lake) and the hotel on
+// its shore. Functions only; heli.js builds it the
 // first time Jasper picks the helicopter. Places are in valley coordinates: the home pad is (0, 0).
 const HOSP = { x: 4, z: 64, w: 20, d: 15, h: 12 };
 const MTN = { x: 64, z: 44, r: 24, top: 6.2, h: 22 };
@@ -127,8 +129,10 @@ function buildValley() {
   const creek = buildCreek({ set, trees, tri }, signTex);
   // a red-tailed hawk's nest on a ledge of the mountain (heli/nest.js)
   const nest = buildNest(MTN, mtn, trail);
+  // Soubien Lake Hotel, on the lake's west shore (heli/hotel.js)
+  const hotel = buildHotel({ set, trees, tri }, signTex);
 
-  return { trail, creek, nest, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
+  return { trail, creek, nest, hotel, set, homeH, hosp, nurses, mtn, snow, sock, ranger, lake, rings: rings2, ducks, trees, tri, treeY: [0.4, 1.8, 2.6], clock: 0, ring: 0 };
 }
 
 // How high the rolling hills are at a spot (they're stretched half spheres)
@@ -153,6 +157,7 @@ function groundAt(V, x, z) {
   if (V.trail && mr >= MTN.top && mr < MTN.r + 8) { const tr = trailAt(V.trail, x, z); if (tr) { y = Math.max(tr.y, mr < MTN.r ? 0 : y); kind = 'trail'; place = tr.turn ? 'switchback' : 'trail'; } }
   if (Math.abs(x - HOSP.x) < HOSP.w / 2 && Math.abs(z - HOSP.z) < HOSP.d / 2) { y = HOSP.h; kind = 'pad'; place = 'hospital'; }
   if (Math.hypot(x - YARD.x, z - YARD.z) < YARD.r) { y = 0.05; kind = 'pad'; place = 'yard'; }
+  if (hotelAt(x, z)) { y = HOTEL.h; kind = 'pad'; place = 'hotel'; }
   if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 0.5) { y = 0.05; kind = 'water'; place = 'lake'; }
   const ck = V.creek && creekAt(V.creek, x, z);
   if (ck) { y = ck.y; kind = ck.kind === 'river' ? 'water' : 'bridge'; place = ck.kind === 'river' ? 'creek' : 'bridge'; }

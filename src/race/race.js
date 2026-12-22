@@ -1,11 +1,16 @@
 import * as THREE from 'three';
-import { grass, groundSet, reduceMotion, scene, sun } from '../world/setup.js';
+import { grass, groundSet, reduceMotion, renderer, scene, sun } from '../world/setup.js';
 import { birdSet, cloudSet, puff } from '../scenery/sky.js';
 import { scrollers } from '../scenery/nature.js';
 import { sfx } from '../audio/audio.js';
 import { S, c01, ease, rig, say, settled, sm } from '../game/state.js';
 import { quietly } from '../rig/rig.js';
-import { walkPose } from '../people/people.js';
+import { makePerson, walkPose } from '../people/people.js';
+import { useValley } from '../heli/heli.js';
+import { LAKE, runValley } from '../heli/valley.js';
+import { DOOR, HOTEL, STOP, runHotel } from '../heli/hotel.js';
+import { drawInside, enterInside, insideCaption, insideGo, insideLabel, insideState, insideUse, leftInside, runInside } from './inside.js';
+import { buildWalk } from './walk.js';
 import { HALF, PIT, WALL, buildFriend, buildTrack } from './track.js';
 import { buildRaceControls } from './controls.js';
 
@@ -18,7 +23,8 @@ import { buildRaceControls } from './controls.js';
 const C = { go: false, brake: false, held: false, steer: 0, touched: false };
 const MZ = 1.55, VMAX = 24, G = Math.PI * 2;
 const r = { x: 0, z: 0, yaw: 0, v: 0, i: 0, off: 0, st: 0, wheel: 0, surf: 'road', slide: 0, roll: 0, pitch: 0, k: 0, t: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', rainK: 0, flapK: 0, draft: 0, squeal: 0, broke: 0, jack: 0, lap: 0, cheer: 0, yellow: 0, thumb: 0, seen: {} };
-let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null, shards = null;
+let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null, shards = null, V = null, walker = null, walkUI = null;
+const WC = { sx: 0, sy: 0 };          // the walking stick, inside the hotel
 const on = () => S.plan.to === 9;
 const driving = () => on() && settled() && !S.parkState;
 const fadeEl = () => document.getElementById('cabFade');
@@ -34,6 +40,10 @@ function build() {
     friends = [[0x3f6e9a, 7], [0x4d7a4a, 12], [0xc08a3a, 3]].map(([c, num], n2) => { const f = buildFriend(c, num); f.g.visible = false; T.set.add(f.g); return { ...f, i: 0, off: 0, want: 0, v: 0, n: n2, lap: 0 }; });
     const tg = new THREE.TorusGeometry(0.36, 0.17, 6, 12), tm = new THREE.MeshStandardMaterial({ color: 0x232323, roughness: 0.95 }); debris = []; for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(tg, tm); m.castShadow = true; m.visible = false; T.set.add(m); debris.push({ m, vx: 0, vy: 0, vz: 0 }); }
     // pieces of wing and bodywork for a big wreck: race car bodies are made to break off in pieces, which soaks up the bump
+    // the driver, for climbing out at the hotel: the same white suit and maroon helmet as the driver in the car
+    walker = makePerson({ shirt: 0xd8d5cb, pants: 0xd8d5cb, skin: 0xd9a47a, hair: 0x5a3a26 }); walker.scale.setScalar(1.35); walker.visible = false; scene.add(walker);
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0x7a2430, roughness: 0.3, metalness: 0.1 })); helm.castShadow = true; walker.add(helm); walker.userData.helm = helm;
+    walkUI = buildWalk(WC);
     const sg = new THREE.BoxGeometry(0.4, 0.05, 0.26); shards = []; for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6 })); m.castShadow = true; m.visible = false; T.set.add(m); shards.push({ m, vx: 0, vy: 0, vz: 0, spin: 0 }); }
   });
 }
@@ -44,6 +54,7 @@ function raceReset() {
   if (friends) for (const f of friends) f.g.visible = false;
   if (debris) for (const d of debris) d.m.visible = false;
   clearWreck();
+  r.trip = null; if (walker) { walker.visible = false; helmOn(true); }
   if (T) for (const l of T.lights) l.emissiveIntensity = 0;
 }
 
@@ -276,6 +287,84 @@ function runRace(dt) {
 }
 function endRace() { r.race = null; r.draft = 0; for (const f of friends) f.g.visible = false; for (const l of T.lights) l.emissiveIntensity = 0; say('The racing friends wave and drive home', 2.4); }
 
+// ---------- Jasper's idea: Soubien Lake Hotel ----------
+// "Jasper would like a hotel near soubien lake ; he wants to be able to go into as the driver of the race car." Soubien
+// Lake is his name for Mirror Lake, in the valley. Drive to the hotel puts the track away and brings the valley out (a
+// quick fade, like a long drive); the race car rolls in along the driveway and stops under the canopy by the doors. Go
+// inside: the driver climbs out over the side, takes off the helmet and tucks it under an arm (drivers carry them
+// indoors), and walks in. Inside (race/inside.js) he walks the driver around himself. Back to the race car walks out
+// and climbs in; Back to the raceway goes home to the start line. Positions here are valley places: the toy stays in the
+// middle and the valley slides under it, and the car's middle is MZ north of the spot (tp.x, tp.z).
+const IN0 = { x: STOP.x - 4.4, z: STOP.z + 9 }, CTL = { x: STOP.x - 4.4, z: STOP.z }, IN1 = { x: STOP.x + 0.6, z: STOP.z };   // the drive in: a curve from the road to the doors
+const bez = (u, k) => (1 - u) * (1 - u) * IN0[k] + 2 * (1 - u) * u * CTL[k] + u * u * IN1[k];
+const bezD = (u, k) => 2 * (1 - u) * (CTL[k] - IN0[k]) + 2 * u * (IN1[k] - CTL[k]);
+function startTrip() { r.trip = { phase: 'go', t: 0, vis: false, out: false, x: 0, z: 0 }; fadeEl().style.opacity = '1'; say('Off to Soubien Lake Hotel!', 2); }
+function leaveHotel() { r.trip.phase = 'back'; r.trip.t = 0; fadeEl().style.opacity = '1'; sfx.click(); say('Back out to the race car', 1.2); }
+// the car goes where the curve says: (tp.x, tp.z) is the valley spot under the world's middle, MZ behind the car's middle
+function carAt(u) { const x = bez(u, 'x'), z = bez(u, 'z'), yaw = Math.atan2(bezD(u, 'x'), bezD(u, 'z')); r.trip.x = x; r.trip.z = z - MZ; r.yaw = yaw; }      // the car's middle always sits MZ in front of the world's middle
+// where things are on the screen, from valley places
+const world = (x, z) => ({ x: x - r.trip.x, z: z - r.trip.z });
+function helmOn(on) { const h = walker && walker.userData.helm; if (!h) return; if (on) { walker.add(h); h.position.set(0, 1.09, 0.01); } else { walker.userData.arms[0].add(h); h.position.set(0, -0.36, 0.1); } }
+function runTrip(dt) {
+  const tp = r.trip, t0 = tp.t; tp.t += dt; const at = x => t0 < x && tp.t >= x, ph = tp.phase;
+  r.v = 0; r.st *= 1 - Math.min(1, dt * 6);
+  if (!V) V = useValley();
+  const fade = v => { fadeEl().style.opacity = String(v); };
+  if (ph === 'go' && at(0.5)) { tp.vis = true; tp.phase = 'arrive'; tp.t = 0; carAt(0); fade(0); }
+  if (ph === 'arrive') { const u = 1 - Math.pow(1 - Math.min(1, tp.t / 3.4), 2.2); const was = r.trip.x + r.trip.z; carAt(u); r.wheel += Math.abs(r.trip.x + r.trip.z - was) / 0.5; if (tp.t > 3.4) { tp.phase = 'parked'; tp.t = 0; sfx.latch(); say('Soubien Lake Hotel! The doorman waves hello. Tap Go inside', 4); } }
+  // climbing out (on the near side, where you can see), the helmet coming off, around the front of the car, and in
+  const ck = { x: STOP.x - 0.55, z: STOP.z }, side = { x: STOP.x - 0.5, z: STOP.z + 1.8 };
+  const route = [side, { x: STOP.x + 3.6, z: STOP.z + 1.5 }, { x: STOP.x + 3.7, z: STOP.z - 1.6 }, { x: DOOR.x + 0.4, z: DOOR.z + 0.7 }];
+  const put = (p, y, yaw, walk) => { const w = world(p.x, p.z); walker.position.set(w.x, y, w.z); walker.rotation.y = yaw; walkPose(walker, r.t * 9, walk ? 1 : 0); };
+  const along = (pts, d) => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.z - a.z); if (d <= L || i === pts.length - 1) { const u = Math.min(1, d / L); return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, yaw: Math.atan2(b.x - a.x, b.z - a.z) }; } d -= L; } };
+  const len = route.reduce((s2, p, i) => i ? s2 + Math.hypot(p.x - route[i - 1].x, p.z - route[i - 1].z) : 0, 0), WALKT = len / 2.2;
+  if (ph === 'exit') {
+    walker.visible = tp.t < 2.0 + WALKT + 0.25;
+    if (tp.t < 0.7) put(ck, 0.35 + 0.5 * sm(tp.t / 0.7), Math.PI / 2, false);
+    else if (tp.t < 1.4) { const u = sm((tp.t - 0.7) / 0.7); put({ x: ck.x + (side.x - ck.x) * u, z: ck.z + (side.z - ck.z) * u }, 0.85 * (1 - u) + Math.sin(u * Math.PI) * 0.35, 0, false); }
+    else if (tp.t < 2.0) { put(side, 0, 0, false); if (at(1.7)) helmOn(false); walker.userData.arms[0].rotation.x = -0.5 * Math.sin((tp.t - 1.4) / 0.6 * Math.PI); }
+    else { const q = along(route, (tp.t - 2.0) * 2.2); put(q, 0, q.yaw, true); }
+    if (at(2.0 + WALKT)) fade(1);
+    if (at(2.25 + WALKT)) { tp.phase = 'inside'; tp.t = 0; viewDirty = true; enterInside(viewTex()); fade(0); walker.visible = false; }
+  }
+  if (ph === 'inside') { runInside(dt, WC, say); if (leftInside()) leaveHotel(); }
+  // back out: through the doors, around the front of the car, the helmet back on, and in
+  if (ph === 'back') {
+    const back = [...route].reverse();
+    if (at(0.45)) { fade(0); walker.visible = true; helmOn(false); }
+    if (tp.t > 0.45 && tp.t < 0.45 + WALKT) { const q = along(back, (tp.t - 0.45) * 2.2); put(q, 0, q.yaw, true); }
+    else if (tp.t >= 0.45 + WALKT && tp.t < 0.95 + WALKT) { put(side, 0, Math.PI, false); if (at(0.7 + WALKT)) helmOn(true); }
+    else if (tp.t >= 0.95 + WALKT && tp.t < 1.65 + WALKT) { const u = sm((tp.t - 0.95 - WALKT) / 0.7); put({ x: side.x + (ck.x - side.x) * u, z: side.z + (ck.z - side.z) * u }, 0.85 * u + Math.sin(u * Math.PI) * 0.35, Math.PI, false); }
+    if (at(1.65 + WALKT)) { walker.visible = false; tp.out = false; tp.phase = 'parked'; tp.t = 0; sfx.latch(); say('Helmet on, belts on. Ready to go!', 3); }
+  }
+  if (ph === 'return') {
+    if (at(0.5)) { const keepT = r.tires; r.trip = null; toStart(); r.yaw = 0; r.tires = keepT; fade(0); say('Back at Jasper Raceway', 2.4); }
+  }
+}
+function tripCaption() {
+  const tp = r.trip, ph = tp.phase;
+  if (ph === 'go') return 'Off to Soubien Lake Hotel';
+  if (ph === 'arrive') return 'Pulling up to Soubien Lake Hotel, right by the doors';
+  if (ph === 'parked') return 'Soubien Lake Hotel, by Soubien Lake. Tap Go inside';
+  if (ph === 'exit') return tp.t < 1.4 ? 'The driver climbs out over the side' : tp.t < 2.0 ? 'Helmet off, tucked under an arm. That\'s how drivers carry them inside' : 'In through the front doors';
+  if (ph === 'inside') return insideCaption();
+  if (ph === 'back') return tp.t < 2.6 ? 'Back out to the race car' : 'Helmet on, and climb back in';
+  return 'Back to Jasper Raceway';
+}
+// the lake out the hotel's windows: a real picture of the valley, taken from the hotel and kept fresh every little while
+let viewRT = null, viewT = -9, viewDirty = false, viewCam = null;
+// made the first time (inside quietly): every new three.js object takes a random number, which would shift the other worlds
+function viewTex() { if (!viewRT) quietly(() => { viewRT = new THREE.WebGLRenderTarget(512, 320); viewCam = new THREE.PerspectiveCamera(50, 1.6, 0.3, 400); }); return viewRT.texture; }
+function snapLake() {
+  const tp = r.trip, w0 = world(HOTEL.x + HOTEL.w / 2 + 0.7, HOTEL.z), w1 = world(LAKE.x + 4, LAKE.z - 2);
+  viewCam.position.set(w0.x, 4.8, w0.z); viewCam.lookAt(w1.x, 1.0, w1.z);
+  const hide = [walker]; for (const o of hide) o.visible = false;
+  scene.updateMatrixWorld(); const was = renderer.getRenderTarget(); renderer.setRenderTarget(viewRT); renderer.render(scene, viewCam); renderer.setRenderTarget(was);
+  viewT = r.t; viewDirty = false; if (!tp) return;
+}
+const raceInside = () => !!(r.trip && r.trip.phase === 'inside');
+function drawRaceInside() { if (viewDirty || r.t - viewT > 1.5) snapLake(); drawInside(renderer); }
+
 // ---------- buttons ----------
 function goHome(why) { if (r.home) return; r.home = why; r.homeT = 0; fadeEl().style.opacity = '1'; }
 function runHome(dt) {
@@ -292,10 +381,14 @@ function raceAct(id) {
   if (id === 'rain') say(S.on.rain ? (r.tires === 'rain' ? 'Rain! These grooved tires can handle it' : 'Rain! Smooth tires slip on a wet road. Slow down, or make a pit stop for rain tires') : 'The rain stops, and the road dries out', 4.4);
   if (id === 'eye') say(S.on.eye ? 'Riding along! Real race cars carry a little camera up here, behind the driver\'s head' : 'Watching from outside', 3);
   if (id === 'rhome') { if (atStart()) say('We are on the start line', 1.6); else goHome('button'); }
+  if (id === 'hotel') { if (!r.trip && !r.race && !r.crash && !r.pit && !r.auto) startTrip(); else if (r.trip && r.trip.phase === 'parked') { r.trip.phase = 'return'; r.trip.t = 0; fadeEl().style.opacity = '1'; } }
+  if (id === 'hin' && r.trip) { if (r.trip.phase === 'parked') { r.trip.phase = 'exit'; r.trip.t = 0; r.trip.out = true; sfx.latch(); say('The driver climbs out over the side', 1.4); } else if (r.trip.phase === 'inside') leaveHotel(); }
+  if (id === 'huse' && r.trip && r.trip.phase === 'inside') insideUse(say);
 }
 const atStart = () => Math.hypot(r.x, r.z) < 0.1 && Math.abs(wrapA(r.yaw)) < 0.01 && Math.abs(r.v) < 0.01;
 
 function raceCaption() {
+  if (r.trip) return tripCaption();
   if (r.home) return r.home === 'grid' ? 'To the starting grid' : 'Back to the start line';
   if (r.crash && r.crash.f) { const t = r.crash.t; return t < 1.6 ? 'CRASH! A biiiig wreck!' : t < 3.4 ? 'Red flag! Every car stops, so the marshals can help' : t < 5.8 ? 'Thumbs up from both drivers: we\'re OK! A super strong shell and the halo kept them safe' : t < 8 ? 'Pieces broke off to soak up the bump. Strong ropes called tethers kept the wheels on' : 'Off to the pits to fix both cars'; }
   if (r.crash) return r.crash.t > 1.4 ? 'The driver gives a thumbs up: I\'m OK!' : 'Into the soft tire wall!';
@@ -340,18 +433,20 @@ function runRaceCar(dt, sdt, live) {
   runHome(dt);
   if (playing && !r.home) {
     ui.readKeys(dt);
-    if (r.crash) runCrash(sdt); else if (r.pit) runPit(sdt); else if (r.race && r.race.phase === 'lights') { r.v = 0; } else drive(sdt);
+    if (r.trip) runTrip(sdt); else if (r.crash) runCrash(sdt); else if (r.pit) runPit(sdt); else if (r.race && r.race.phase === 'lights') { r.v = 0; } else drive(sdt);
     runRace(sdt);
   }
   if (!on()) r.v = 0;
   r.rainK += ((on() && S.on.rain ? 1 : 0) - r.rainK) * Math.min(1, dt * 1.5); r.flapK += ((on() && S.on.flap ? 1 : 0) - r.flapK) * Math.min(1, dt * 5);
   S.raceSpeed = on() ? Math.abs(r.v) : 0;
-  S.raceAway = on() && settled() && !S.parkState && (!!r.home || !atStart() || !!r.pit || !!r.crash || !!r.race);
+  S.raceIndoors = !!(on() && r.trip && r.trip.out);      // the driver is out of the car: the engine is off
+  S.raceAway = on() && settled() && !S.parkState && (!!r.home || !atStart() || !!r.pit || !!r.crash || !!r.race || !!r.trip);
   // the track rises up out of the grass
   const vk = settled() ? want : want * ease(c01(S.tt / S.plan.T));
   r.k += (vk - r.k) * Math.min(1, dt * 2.2); if (r.k < 0.002 && !want) r.k = 0; if (r.k > 0.998 && want) r.k = 1;
-  T.set.visible = r.k > 0.002; T.set.scale.y = Math.max(0.001, sm(r.k));
-  if (r.k > 0 || sunk) sink(r.k);
+  const inValley = !!(r.trip && r.trip.vis);      // at the hotel, the race track is put away and the valley is out instead
+  T.set.visible = r.k > 0.002 && !inValley; T.set.scale.y = Math.max(0.001, sm(r.k));
+  if (r.k > 0 || sunk) sink(inValley ? 0 : r.k);
   if (T.set.visible) {
     const gx = on() ? r.x : 0, gz = on() ? r.z : 0; moved = true;
     groundSet.position.x = -gx; groundSet.position.z = -gz; grass.position.x = gx; grass.position.z = gz;
@@ -361,24 +456,38 @@ function runRaceCar(dt, sdt, live) {
     if (near || r.cheer > 0) T.seat(r.t, Math.min(1, r.cheer) * 0.8 + (near && r.v > 8 ? 0.35 : 0));
     for (const m of T.marshals) { const wave = r.yellow > 0; m.p.userData.arms[1].rotation.x = wave ? -2.5 + Math.sin(r.t * 8) * 0.5 : -0.3; m.fl.visible = wave; }
     T.road.roughness = 0.95 - 0.6 * r.rainK; T.road.color.setHex(0x55575a).multiplyScalar(1 - 0.35 * r.rainK);
+  } else if (inValley) {
+    const tp = r.trip, gx = tp.x, gz = tp.z; moved = true;
+    groundSet.position.x = -gx; groundSet.position.z = -gz; grass.position.x = gx; grass.position.z = gz;
+    cloudSet.position.x = -gx * 0.3; cloudSet.position.z = -gz * 0.3; birdSet.position.x = -gx * 0.6; birdSet.position.z = -gz * 0.6;
+    V.set.visible = true; V.set.scale.y = 1;
+    runValley(V, dt, { x: gx, z: gz, wind: 0, place: null }); runHotel(V.hotel, r.t, tp.phase === 'arrive' || tp.phase === 'parked' || tp.phase === 'exit' || tp.phase === 'back');
   } else if (moved) { moved = false; groundSet.position.x = groundSet.position.z = grass.position.x = grass.position.z = cloudSet.position.x = cloudSet.position.z = birdSet.position.x = birdSet.position.z = 0; }
   // rain falls around the car (and past it, when it's going fast)
   drops.visible = r.rainK > 0.05;
   if (drops.visible) { drops.material.opacity = 0.5 * r.rainK; const a = drops.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 6) { let y = a[i + 1] - 15 * dt; if (y < 0) y += 16; a[i + 1] = y; a[i + 4] = y - 0.55; } drops.geometry.attributes.position.needsUpdate = true; sun.intensity *= 1 - 0.45 * r.rainK; }
   if (puffs) runPuffs(dt);
   const show = playing && S.pending === null && !r.home && !r.crash && !r.pit && r.auto === null;
-  ui.draw(show, { steer: r.st, back: r.v < 0.1 && r.surf !== 'road' });
+  ui.draw(show && !r.trip, { steer: r.st, back: r.v < 0.1 && r.surf !== 'road' });
+  const indoors = !!(r.trip && r.trip.phase === 'inside');
+  if (walkUI) { if (indoors && playing) walkUI.readKeys(); walkUI.draw(indoors && playing && S.pending === null); }
   const busy = on() && (!!r.crash || !!r.pit); if (busy || r.wasBusy) { document.body.classList.toggle('busy', busy); r.wasBusy = busy; }
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('race', b => { const t = S.on.race ? 'Stop racing' : 'Race friends'; if (b.textContent !== t) b.textContent = t; });
     set('pit', b => { const t = r.auto === 'pit' ? 'Stay out' : 'Pit stop'; if (b.textContent !== t) b.textContent = t; b.hidden = !!(r.race && r.race.phase === 'lights'); });
-    set('rhome', b => { b.hidden = atStart() || !!r.race; });
+    set('rhome', b => { b.hidden = atStart() || !!r.race || !!r.trip; });
+    const trip = r.trip, ph = trip ? trip.phase : null;
+    for (const id of ['race', 'pit', 'eye', 'flap', 'rain']) set(id, b => { if (trip) b.hidden = true; else if (id !== 'pit' && b.hidden) b.hidden = false; });
+    set('hotel', b => { const t = trip ? 'Back to the raceway' : 'Drive to the hotel'; if (b.textContent !== t) b.textContent = t; b.hidden = !!(r.race || r.crash || r.pit || r.home || r.auto || (trip && ph !== 'parked')); });
+    set('hin', b => { const t = ph === 'inside' ? 'Back to the race car' : 'Go inside'; if (b.textContent !== t) b.textContent = t; b.hidden = !(ph === 'parked' || ph === 'inside'); });
+    set('huse', b => { const t = ph === 'inside' ? insideLabel() : null; b.hidden = !t; if (t && b.textContent !== t) b.textContent = t; });
   }
 }
 // after the rig is posed: wheels steer and spin, the wing flap tips, the driver looks into the bend
 function racePose() {
   const R = rig.race; if (!R) return;
+  R.driver.visible = R.head.visible = !(on() && r.trip && r.trip.out);
   if (!on() || !T || !settled()) { R.head.rotation.y = 0; R.wheel.rotation.z = 0; R.arm.visible = false; for (const f of R.flaps) f.rotation.x = -0.5; R.rain.emissiveIntensity = 0.4; for (const t of R.tires) t.tread.visible = false; return; }
   for (const h of R.steer) h.rotation.y -= r.st * 0.42;
   R.head.rotation.y = -r.st * 0.5; R.wheel.rotation.z = -r.st * 1.3;
@@ -404,6 +513,7 @@ function placeRace(flyer) {
 function raceView() {
   const up = driving() && !!T;
   if (!up) return { on: false, zoom: 0 };
+  if (r.trip && r.trip.vis) return { on: true, chase: true, yaw: r.yaw, theta: 0.45, phi: 1.12, zoom: 0.55, quick: 2 };   // at the hotel: from the driveway, looking at the doors
   if (r.pit) return { on: true, chase: true, yaw: r.yaw, theta: -0.75, phi: 1.1, zoom: 0.25 };
   if (r.crash && r.crash.f) return { on: true, chase: true, yaw: r.yaw, theta: r.crash.dir + 0.9, phi: 1.05, zoom: 0.55 };     // the wreck: step back to see both cars
   if (r.crash) return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + 0.8, phi: 1.1, zoom: 0.2 };
@@ -416,12 +526,12 @@ function raceView() {
 const _p = new THREE.Vector3();
 let fov0 = null;
 function raceEye(camera) {
-  const ride = driving() && T && S.on.eye && !r.pit && !r.crash && !r.home && flyerRef;
+  const ride = driving() && T && S.on.eye && !r.pit && !r.crash && !r.home && !r.trip && flyerRef;
   if (!ride) { if (fov0 !== null) { camera.fov = fov0; fov0 = null; camera.updateProjectionMatrix(); } return; }
   if (camera.fov !== 60) { fov0 = camera.fov; camera.fov = 60; camera.updateProjectionMatrix(); }
   _p.set(0, 1.5 + rig.bot.position.y, 0.7).applyMatrix4(flyerRef.matrixWorld); camera.position.copy(_p);
   _p.set(-r.st * 1.5, 0.35 + rig.bot.position.y, 9).applyMatrix4(flyerRef.matrixWorld); camera.lookAt(_p);
 }
 
-window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; } };
-export { placeRace, raceAct, raceCaption, raceEye, racePose, raceReset, raceView, runRaceCar };
+window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; }, get trip() { return r.trip ? { phase: r.trip.phase, t: r.trip.t, out: r.trip.out } : null; }, get inside() { return insideState(); }, go: (x, z, f) => insideGo(x, z, f), walk: WC };
+export { drawRaceInside, placeRace, raceAct, raceCaption, raceEye, raceInside, racePose, raceReset, raceView, runRaceCar };
