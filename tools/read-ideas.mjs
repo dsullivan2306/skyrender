@@ -1,5 +1,5 @@
 // Unlocks Jasper's ideas on Dad's Mac. Reads locked ideas from the relay (the last 12 hours) and from the
-// idea-inbox branch (everything the hourly GitHub job collected), unlocks them with ~/.skyrender/idea-key.json,
+// idea-inbox branch (everything the GitHub job collected), unlocks them with ~/.skyrender/idea-key.json,
 // drops repeats, and lists them oldest first, marking the ones already in src/ideas/list.js as came true.
 // usage: node tools/read-ideas.mjs          (add --json for machine-readable output)
 import fs from 'fs';

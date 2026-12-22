@@ -1,4 +1,4 @@
-# Every hour, copies new locked ideas from Jasper (sent from the game through the ntfy.sh relay, which keeps
+# Twice an hour, copies new locked ideas from Jasper (sent from the game through the ntfy.sh relay, which keeps
 # messages for 12 hours) into the idea-inbox branch, so none are ever lost. Ideas are locked in the game and stay
 # locked here: only the key on Dad's Mac can read them (tools/read-ideas.mjs). This never touches main or the site.
 name: Collect Jasper's ideas
@@ -6,6 +6,7 @@ name: Collect Jasper's ideas
 on:
   schedule:
     - cron: '23 * * * *'
+    - cron: '53 * * * *'      # twice an hour: GitHub sometimes runs scheduled jobs hours late, and the relay keeps ideas only 12 hours
   workflow_dispatch:
 
 permissions:

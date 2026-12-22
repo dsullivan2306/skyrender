@@ -10,6 +10,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const day = iso => { const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? '' : MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); };
 const same = (a, b) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ');
 const KEY = 'skyrender-ideas-waiting', DRAFT = 'skyrender-idea-draft';
+const INBOX = 'https://raw.githubusercontent.com/dsullivan2306/skyrender/idea-inbox/inbox/', CHECK_AFTER = 20 * 3600e3;   // 20 hours
 const load = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: not remembered */ } };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -83,7 +84,7 @@ function buildIdeas(cameTrue = IDEAS) {
     if (busy) return false; busy = true; let all = true;
     for (const w of mine) {
       if (w.sent) continue;
-      try { if (await sendIdea({ id: w.id, words: w.words, kind: w.kind, when: w.when })) { w.sent = true; store(KEY, mine); } else all = false; }
+      try { const got = await sendIdea({ id: w.id, words: w.words, kind: w.kind, when: w.when }); if (got) { w.sent = true; w.at = Date.now(); if (typeof got === 'string') w.relay = got; store(KEY, mine); } else all = false; }
       catch { all = false; }
     }
     busy = false; draw(); return all;
@@ -100,6 +101,25 @@ function buildIdeas(cameTrue = IDEAS) {
   });
   if (mine.some(w => !w.sent)) setTimeout(flush, 3000);
   addEventListener('online', () => flush());
+
+  // Making sure nothing gets lost: the relay keeps an idea 12 hours, and a GitHub job copies it into the inbox twice an hour, but
+  // GitHub sometimes runs that job late. So the iPad checks: about a day after sending, it looks for the idea's relay
+  // id in the inbox (the id says nothing about him or his words), and if it isn't there, sends the idea again. Ideas
+  // sent before this check existed have no id, so each of those goes once more. Dad's reader drops repeats.
+  async function confirm() {
+    let changed = false;
+    for (const w of mine) {
+      if (!w.sent || w.safe) continue;
+      if (!w.relay) { if (!w.again) { w.again = true; w.sent = false; changed = true; } continue; }
+      if (Date.now() - (w.at || 0) < CHECK_AFTER) continue;
+      try {
+        const r = await fetch(INBOX + w.relay + '.json', { cache: 'no-store' });
+        if (r.ok) { w.safe = true; changed = true; } else if (r.status === 404) { w.sent = false; delete w.relay; changed = true; }
+      } catch { /* no internet: check next time */ }
+    }
+    if (changed) { store(KEY, mine); draw(); if (mine.some(w => !w.sent)) flush(); }
+  }
+  setTimeout(confirm, 6000);
 
   const show = v => { panel.hidden = !v; btn.setAttribute('aria-expanded', String(v)); if (v) text.focus({ preventScroll: true }); else btn.focus(); };
   btn.addEventListener('click', () => show(panel.hidden));

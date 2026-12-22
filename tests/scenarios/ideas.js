@@ -1,13 +1,18 @@
 // Jasper's ideas: he types an idea or a change and taps Send to Dad. It leaves locked (his words never travel in the
 // open), the key on Dad's Mac unlocks it, it waits on the iPad and sends itself when there's no internet, it stays
-// after a reload, and an idea that comes true leaves the Sent list. Reads well in light and dark.
+// after a reload, a day later it checks the inbox and sends again anything that got lost, and an idea that comes
+// true leaves the Sent list. Reads well in light and dark.
 // The relay is faked here, so tests never send anything for real.
 import fs from 'fs';
 import os from 'os';
 import crypto from 'crypto';
 export default async ({ page, step, shot }) => {
   const posts = []; let online = true;
-  await page.route('https://ntfy.sh/**', r => { if (!online) return r.abort(); posts.push({ url: r.request().url(), body: r.request().postData() }); return r.fulfill({ status: 200, body: '{}' }); });
+  await page.route('https://ntfy.sh/**', r => { if (!online) return r.abort(); posts.push({ url: r.request().url(), body: r.request().postData() }); return r.fulfill({ status: 200, body: JSON.stringify({ id: 'relay' + posts.length }) }); });
+  const inbox = new Set(), looked = [];      // the inbox branch, faked: which relay ids the hourly job has copied
+  await page.route('https://raw.githubusercontent.com/**', r => { const id = r.request().url().split('/').pop().replace('.json', ''); looked.push(id); return r.fulfill({ status: inbox.has(id) ? 200 : 404, body: inbox.has(id) ? '{}' : '404: Not Found' }); });
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('skyrender-ideas-waiting')));
+  const wait = async n => { for (let i = 0; i < n; i++) { await step(10); await page.waitForTimeout(20); } };
   const state = () => page.evaluate(() => ({
     open: !document.getElementById('ideas').hidden,
     sent: [...document.querySelectorAll('.ideas-waiting li')].map(li => li.textContent),
@@ -48,6 +53,17 @@ export default async ({ page, step, shot }) => {
   // still there after closing and coming back
   await page.reload(); await page.waitForFunction(() => window.__raf); await page.click('#ideasBtn'); await step(2);
   s = await state(); must(s.sent.length === 2 && posts.length === 2, 'kept on the iPad, not sent twice', { s, posts: posts.length });
+  // nothing gets lost: a day later the iPad checks the inbox; the first idea never got copied, so it goes again
+  let w = await stored(); must(w.every(x => x.relay && x.sent), 'each idea remembers its relay id', w);
+  inbox.add(w[1].relay);
+  await page.evaluate(() => { const w = JSON.parse(localStorage.getItem('skyrender-ideas-waiting')); for (const x of w) x.at = Date.now() - 21 * 3600e3; w.push({ id: 'old-one', words: 'An idea from before the check', kind: 'new', when: '2026-12-15T21:40:00.000Z', sent: true }); localStorage.setItem('skyrender-ideas-waiting', JSON.stringify(w)); });
+  await page.reload(); await page.waitForFunction(() => window.__raf); await wait(20);
+  w = await stored(); s = { posts: posts.length, looked, w };
+  must(posts.length === 4 && w[0].sent && w[0].relay === 'relay3' && w[1].safe && w[2].again && w[2].sent, 'the missing one and the one from before the check go again; the copied one is safe', s);
+  await page.reload(); await page.waitForFunction(() => window.__raf); await wait(20);
+  must(posts.length === 4, 'and nothing goes a third time', { posts: posts.length });
+  await page.evaluate(() => { const w = JSON.parse(localStorage.getItem('skyrender-ideas-waiting')); localStorage.setItem('skyrender-ideas-waiting', JSON.stringify(w.filter(x => x.id !== 'old-one'))); });
+  await page.reload(); await page.waitForFunction(() => window.__raf); await page.click('#ideasBtn'); await step(2);
   // one comes true (this sample list is only for the test, never shown to Jasper)
   await page.evaluate(() => window.__ideasTest([{ words: 'Make the train fly to the moon', when: '2026-11-15', what: 'Test line: the train flies to the Moon' }]));
   await page.click('#ideasBtn'); await step(2);
