@@ -7,8 +7,9 @@ import fs from 'fs';
 import os from 'os';
 import crypto from 'crypto';
 export default async ({ page, step, shot }) => {
+  const key = (await import('../../src/ideas/key.js'));
   const posts = []; let online = true;
-  await page.route('https://ntfy.sh/**', r => { if (!online) return r.abort(); posts.push({ url: r.request().url(), body: r.request().postData() }); return r.fulfill({ status: 200, body: JSON.stringify({ id: 'relay' + posts.length }) }); });
+  await page.route(key.IDEA_RELAY + '**', r => { if (!online) return r.abort(); posts.push({ url: r.request().url(), body: r.request().postData() }); return r.fulfill({ status: 200, body: JSON.stringify({ id: 'relay' + posts.length }) }); });
   const inbox = new Set(), looked = [];      // the inbox branch, faked: which relay ids the hourly job has copied
   await page.route('https://raw.githubusercontent.com/**', r => { const id = r.request().url().split('/').pop().replace('.json', ''); looked.push(id); return r.fulfill({ status: inbox.has(id) ? 200 : 404, body: inbox.has(id) ? '{}' : '404: Not Found' }); });
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('skyrender-ideas-waiting')));
@@ -28,8 +29,8 @@ export default async ({ page, step, shot }) => {
   await page.click('#ideaSend'); s = await state(); must(s.note === 'Type your idea first.', 'an empty idea is not sent', s);
   await page.fill('#ideaText', 'Make the train fly to the moon'); await page.click('#ideaSend'); await settle();
   s = await state(); must(s.note.startsWith('Sent!') && posts.length === 1 && s.sent[0].includes('Sent on'), 'sent to Dad', { s, posts: posts.length });
-  const key = (await import('../../src/ideas/key.js'));
-  must(posts[0].url.startsWith('https://ntfy.sh/' + key.IDEA_TOPIC), 'goes to the idea relay', posts[0].url);
+  const to = new URL(posts[0].url);
+  must(posts[0].url.startsWith(key.IDEA_RELAY + '?') && to.searchParams.get('to') === key.IDEA_TOPIC && to.searchParams.get('title') === 'Jasper sent a Skyrender idea', 'goes to our relay, for the idea channel', posts[0].url);
   must(!posts[0].body.includes('train') && JSON.parse(posts[0].body).v === 1, 'the idea travels locked', posts[0].body.slice(0, 80));
   // the key on Dad's Mac unlocks it (skipped on a machine without the key)
   const keyFile = os.homedir() + '/.skyrender/idea-key.json';
