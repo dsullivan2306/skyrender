@@ -45,4 +45,6 @@ export const IDEAS = [
     when: '2026-12-30', what: "At the pit stop, tap the pit crew to see who does what. Can you find the driver's wife? She has a phone" },
   { words: "Finally, he wants to have a Police Car as one of the transformed states, with police car action items and similar interactivity as the racecar, tank, etc. newer ones in a way that is fun, engaging, and can teach.",
     when: '2026-12-30', what: "Tap Police car. Lights, siren, radar, pull over a speeding car, and radio calls: ducks crossing, a kitten up a tree, a flat tire" },
+  { words: "I want a good humongous enormous biiiiiiiiiiiiiiiiig!!!!hotel!!!!!!!",
+    when: '2026-12-18', what: 'The hotel at Soubien Lake is now ten floors tall! Ride the elevator all the way up to room 1004, with a landing pad on the roof' },
 ];

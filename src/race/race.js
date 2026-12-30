@@ -474,7 +474,8 @@ let viewRT = null, viewT = -9, viewDirty = false, viewCam = null;
 function viewTex() { if (!viewRT) quietly(() => { viewRT = new THREE.WebGLRenderTarget(512, 320); viewCam = new THREE.PerspectiveCamera(50, 1.6, 0.3, 400); }); return viewRT.texture; }
 function snapLake() {
   const tp = r.trip, w0 = world(HOTEL.x + HOTEL.w / 2 + 0.7, HOTEL.z), w1 = world(LAKE.x + 4, LAKE.z - 2);
-  viewCam.position.set(w0.x, 4.8, w0.z); viewCam.lookAt(w1.x, 1.0, w1.z);
+  const high = insideState() && insideState().floor > 1;                 // from the top floor, the view from way up
+  viewCam.position.set(w0.x, high ? 0.9 + 9 * HOTEL.floor + 1.9 : 4.8, w0.z); viewCam.lookAt(w1.x, high ? -2 : 1.0, w1.z);
   const hide = [walker]; for (const o of hide) o.visible = false;
   scene.updateMatrixWorld(); const was = renderer.getRenderTarget(); renderer.setRenderTarget(viewRT); renderer.render(scene, viewCam); renderer.setRenderTarget(was);
   viewT = r.t; viewDirty = false; if (!tp) return;
@@ -635,7 +636,7 @@ function placeRace(flyer) {
 function raceView() {
   const up = driving() && !!T;
   if (!up) return { on: false, zoom: 0 };
-  if (r.trip && r.trip.vis) return { on: true, chase: true, yaw: r.yaw, theta: 0.45, phi: 1.12, zoom: 0.55, quick: 2 };   // at the hotel: from the driveway, looking at the doors
+  if (r.trip && r.trip.vis) { const big = r.trip.phase === 'arrive' || (r.trip.phase === 'parked' && r.trip.t < 4); return { on: true, chase: true, yaw: r.yaw, theta: 0.45, phi: big ? 1.3 : 1.12, zoom: big ? 1.6 : 0.55, quick: 2 }; }   // pulling in: step way back to see how tall it is   // at the hotel: from the driveway, looking at the doors
   if (r.pit) return { on: true, chase: true, yaw: r.yaw, theta: -0.75, phi: 1.1, zoom: 0.25 };
   if (r.crash && r.crash.f) return { on: true, chase: true, yaw: r.yaw, theta: r.crash.dir + 0.9, phi: 1.05, zoom: 0.55 };     // the wreck: step back to see both cars
   if (r.crash) return { on: true, chase: true, yaw: r.yaw, theta: r.yaw + 0.8, phi: 1.1, zoom: 0.2 };

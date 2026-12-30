@@ -34,14 +34,15 @@ export default async ({ page, step, shot, act, click }) => {
   v = await st(); must(v.inside.z > p0.z + 1 && v.inside.x > p0.x + 1, 'the stick walks up the screen, and left is left', { p0, p: v.inside });
 
   // no key yet: room 204 is locked
-  await go(-4, 9.4, 1); v = await st(); must(v.btns.includes('Room 204'), 'at room 204', v.btns);
-  await act('Room 204'); await step(2); v = await st(); must(v.cap.includes('Locked') && !v.inside.open, 'locked without a key', v);
+  await go(-4, 9.4, 1); v = await st(); must(v.btns.includes('Room 1004'), 'at room 1004', v.btns);
+  await act('Room 1004'); await step(2); v = await st(); must(v.cap.includes('Locked') && !v.inside.open, 'locked without a key', v);
   await go(4.2, 6.4, 0); v = await st(); must(v.btns.includes('Check in'), 'at the front desk', v.btns);
-  await act('Check in'); await step(4); v = await st(); must(v.inside.key && v.cap.includes('floor 2'), 'a key card for room 204, on floor 2', v); await shot('hotel-desk');
+  await act('Check in'); await step(4); v = await st(); must(v.inside.key && v.cap.includes('floor 10'), 'a key card for room 1004, on floor 10', v); await shot('hotel-desk');
 
   // the elevator: one ding going up
-  await go(-5.5, 10.6, 0); await act('Ride up to floor 2'); await step(4); v = await st(); must(v.inside.act === 'lift', 'riding the elevator', v.inside);
-  v = await until(q => q.inside.floor === 2 && !q.inside.act, 'up on floor 2', 200); must(v.cap.includes('204'), 'floor 2: find room 204', v.cap); await shot('hotel-floor2');
+  await go(-5.5, 10.6, 0); await act('Ride up to floor 10'); await step(4); v = await st(); must(v.inside.act === 'lift', 'riding the elevator', v.inside);
+  await step(40); v = await st(); const n1 = v.inside.at; await step(14); v = await st(); must(n1 > 1 && v.inside.at > n1 && v.inside.at <= 10, 'the number over the doors counts the floors going by', { n1, at: v.inside.at }); await shot('hotel-lift');
+  for (let i = 0; i < 60 && (await st()).inside.act; i += 2) { await step(2); } v = await until(q => q.inside.floor === 10 && !q.inside.act, 'up on floor 10', 200); must(v.cap.includes('1004'), 'floor 10: find room 1004', v.cap); await shot('hotel-floor2');
   await go(-4, 9.4, 1); await act('Tap your key card'); v = await until(q => q.inside.open, 'the door opens with the key card', 100, 2); await step(10); await shot('hotel-door');
   must(!(await st()).btns.includes('Tap your key card'), 'nothing left to do at an open door', {});
   // in the room: the bed, and the window over the lake
@@ -52,7 +53,7 @@ export default async ({ page, step, shot, act, click }) => {
   await step(80);
   // the hallway: the ice machine, and someone sleeping in room 202
   await go(6.0, 10.6, 1); await act('Get some ice'); await step(2); v = await st(); must(v.cap.includes('ice machine'), 'ice', v.cap);
-  await go(4, 9.4, 1); await act('Room 202'); await step(2); v = await st(); must(v.cap.includes('Do not disturb'), 'shh, someone is sleeping', v.cap);
+  await go(4, 9.4, 1); await act('Room 1002'); await step(2); v = await st(); must(v.cap.includes('Do not disturb'), 'shh, someone is sleeping', v.cap);
   // down again: two dings going down
   await go(-5.5, 10.6, 1); await act('Ride down to floor 1'); v = await until(q => q.inside.floor === 1 && !q.inside.act, 'back down in the lobby', 200);
 

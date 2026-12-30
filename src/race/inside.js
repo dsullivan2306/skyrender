@@ -6,11 +6,12 @@ import { quietly } from '../rig/rig.js';
 // Inside Soubien Lake Hotel, where the race car's driver walks around (Jasper's idea). Its own scene and camera, like the
 // hospital. The camera looks in from the front like a dollhouse with the front wall taken off, and never turns, so up on
 // the stick always walks up the screen. Walking up to something shows what it does on the button; tapping uses it.
-// The true things in here: a room number tells the floor (204 is on floor 2); a key card unlocks the door with a beep and
+// The true things in here: a room number tells the floor (1004 is on floor 10, the top); a key card unlocks the door with a beep and
 // a green light; an elevator rings once going up and twice going down, so people who can't see the arrows can tell;
 // every floor has an ice machine; a sign on the doorknob means let them sleep. Functions only; race.js builds it the
-// first time the driver goes in. Floor 1 is at y = 0 and floor 2 at y = FLOOR; the front doors are at z = 0.
-const W = 8, D = 12, FLOOR = 4, WALK = 2.6, R = 0.32;
+// first time the driver goes in. Floor 1 is at y = 0 and the top floor at y = FLOOR (the floors between are only ridden past); the front doors are at z = 0.
+const RIDE = 0.32, OPEN = 1.5 + 10 * 0.32 + 0.2;      // a floor goes by every third of a second
+const W = 8, D = 12, FLOOR = 4, WALK = 2.6, R = 0.32, TOP = 10;      // TOP: the hotel is ten floors high, and his room is up top
 const LIFT = { x: -5.5, z: 12 };
 let I = null;
 
@@ -44,7 +45,7 @@ function buildInside() {
     add(B(2.8, 3.2, 0.34), maroon, 0, 1.6, -0.02, cab).scale.set(1, 1, 1);
     const doors = [-1, 1].map(s => add(B(1.05, 2.8, 0.08), brass, s * 0.53, 1.45, -0.22, cab));
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const num = new THREE.CanvasTexture(cv);
-    const disp = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshBasicMaterial({ map: num })); disp.position.set(0, 3.45, -0.2); cab.add(disp);
+    const disp = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), new THREE.MeshBasicMaterial({ map: num })); disp.position.set(0, 3.75, -0.25); disp.rotation.x = -0.35; cab.add(disp);      // big, and tipped toward the camera
     lifts.push({ doors, cv, num, open: 0 });
     // the hole in the back wall where the elevator is: no wall there
     targets.push({ f, x: LIFT.x, z: LIFT.z - 1.2, r: 1.5, id: 'lift' });
@@ -73,7 +74,7 @@ function buildInside() {
   add(B(0.1, 2.2, 5.2), viewM, -W + 0.02, 1.7, 4.5, L); add(B(0.16, 0.12, 5.4), white, -W + 0.05, 2.85, 4.5, L); add(B(0.16, 0.12, 5.4), white, -W + 0.05, 0.6, 4.5, L);
   targets.push({ f: 0, x: -5.6, z: 7.2, r: 1.0, id: 'lookL' });
   sign('WELCOME', 0, 3.0, 0.0, 2.6, L, '#7a2430', Math.PI);
-  // ---------- floor 2: the hallway, room 202 (someone's sleeping) and room 204 (his room) ----------
+  // ---------- the top floor: the hallway, room 1002 (a family sleeping) and room 1004 (his room) ----------
   const U = floors[1];
   const part = M(0xece5d6, 0.95, 0, { transparent: true }), partTrim = M(0x7a2430, 0.7, 0, { transparent: true });
   const wallBits = [];
@@ -81,14 +82,14 @@ function buildInside() {
   add(B(0.2, 3.2, 8), cream, 0, 1.6, 4, U); solid(1, -0.15, 0.15, 0, 8);                      // between the two rooms
   for (const s of [-1, 1]) { add(B(W - 1.4, 0.5, 0.25), cream, s * (W / 2 + 0.7), 0.25, 0, U); } solid(1, -W, W, -0.5, 0.2);
   const door = (x, n) => { const p = new THREE.Group(); p.position.set(x - 0.8, 0, 8); U.add(p); add(B(1.6, 2.6, 0.12), wood, 0.8, 1.3, 0, p); add(new THREE.SphereGeometry(0.07, 8, 6), brass, 1.4, 1.2, -0.1, p); add(new THREE.SphereGeometry(0.07, 8, 6), brass, 1.4, 1.2, 0.1, p); sign(String(n), 0.8, 2.25, 0.08, 0.6, p, '#2c3135'); return p; };
-  const d202 = door(4, 202), d204 = door(-4, 204); solid(1, 3.2, 4.8, 7.8, 8.2); const lock204 = { x0: -4.8, x1: -3.2, z0: 7.8, z1: 8.2 }; solids[1].push(lock204);
+  const d202 = door(4, 1002), d204 = door(-4, 1004); solid(1, 3.2, 4.8, 7.8, 8.2); const lock204 = { x0: -4.8, x1: -3.2, z0: 7.8, z1: 8.2 }; solids[1].push(lock204);
   add(B(0.3, 0.5, 0.03), M(0xe2c46a), 4.65, 1.05, 8.16, U);                                   // the do-not-disturb hanger on 202's knob
   const light = add(B(0.12, 0.2, 0.05), M(0x8a1a1a, 0.5, 0, { emissive: 0xff2a1a, emissiveIntensity: 0.6 }), -3.35, 1.45, 8.12, U);   // the card lock's light
   targets.push({ f: 1, x: -4, z: 9.1, r: 1.0, id: 'door' }, { f: 1, x: 4, z: 9.1, r: 1.0, id: 'shh' });
   // the ice machine at the end of the hall
   add(B(1.1, 1.8, 0.9), steel, 7.2, 0.9, 10.6, U); add(B(0.6, 0.4, 0.05), dark, 7.2, 1.2, 10.1, U); solid(1, 6.6, W, 10.1, 11.1); sign('ICE', 7.2, 2.3, 11.1 - 0.5, 0.9, U, '#3f6d88', 0);
   targets.push({ f: 1, x: 6.0, z: 10.6, r: 1.0, id: 'ice' });
-  // room 204: a bed, a lamp, a chair, and the window over the lake
+  // room 1004: a bed, a lamp, a chair, and the window over the lake
   add(B(2.6, 0.55, 3.4), white, -2.4, 0.28, 3.6, U); add(B(2.7, 0.1, 3.5), M(0xbcd2e2, 0.95), -2.4, 0.6, 3.6, U); add(B(2.8, 1.3, 0.2), wood, -2.4, 0.65, 1.8, U);
   for (const x of [-1.7, -3.1]) add(B(0.9, 0.2, 0.6), white, x, 0.75, 2.3, U);
   solid(1, -3.8, -1.0, 1.7, 5.4); targets.push({ f: 1, x: -2.4, z: 6.0, r: 1.0, id: 'bed' });
@@ -106,7 +107,7 @@ function buildInside() {
   drawNum(0); drawNum(1);
   return I;
 }
-function drawNum(k) { const l = I.lifts[k], g = l.cv.getContext('2d'); g.fillStyle = '#1b1d1f'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ffb04a'; g.font = '700 44px Karla, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((I.act && I.act.id === 'lift' ? (I.act.at || I.f + 1) : k + 1) + (I.act && I.act.id === 'lift' ? (I.act.up ? ' \u25B2' : ' \u25BC') : ''), 64, 34); l.num.needsUpdate = true; }
+function drawNum(k) { const l = I.lifts[k], g = l.cv.getContext('2d'); g.fillStyle = '#1b1d1f'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#ffb04a'; g.font = '700 44px Karla, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((I.act && I.act.id === 'lift' ? (I.act.at || (I.f ? TOP : 1)) : k ? TOP : 1) + (I.act && I.act.id === 'lift' ? (I.act.up ? ' \u25B2' : ' \u25BC') : ''), 64, 34); l.num.needsUpdate = true; }
 
 // in through the front doors
 function enterInside(view) {
@@ -141,11 +142,14 @@ function runInside(dt, C, say) {
     if (a.t < 1.0) { I.x += (LIFT.x - I.x) * Math.min(1, dt * 4); I.z += (LIFT.z + 1.0 - I.z) * Math.min(1, dt * 4); I.yaw += (Math.PI - I.yaw) * Math.min(1, dt * 6); I.step += dt * 9; }
     L0.open = a.t < 1.0 ? 1 : Math.max(0, 1 - (a.t - 1.0) * 2.5);
     if (at(1.5)) sfx.hydraulic();
-    if (at(2.2)) { a.at = a.to + 1; I.f = a.to; I.floors[a.from].visible = false; I.floors[a.to].visible = true; drawNum(a.to); }
-    if (at(2.6)) { sfx.ding(); if (!a.up) setTimeout(() => sfx.ding(), 380); }
-    L1.open = a.t < 2.7 ? 0 : Math.min(1, (a.t - 2.7) * 2.5);
-    if (a.t > 3.1) { I.z += (LIFT.z - 1.4 - I.z) * Math.min(1, dt * 4); I.step += dt * 9; }
-    if (a.t > 3.9) { I.act = null; L1.open = 1; drawNum(a.to); say(a.to === 1 ? 'Floor 2! Look for room 204' : 'Floor 1, the lobby', 3); }
+    // the number over the doors counts every floor going by: 1, 2, 3... 10 (or back down)
+    const n = Math.min(TOP - 1, Math.max(0, Math.floor((a.t - 1.5) / RIDE))), shown = a.up ? 1 + n : TOP - n;
+    if (a.t > 1.5 && shown !== a.at) { a.at = shown; drawNum(a.from); drawNum(a.to); if (n > 0) sfx.click(); }
+    if (at(OPEN - 0.4)) { I.f = a.to; I.floors[a.from].visible = false; I.floors[a.to].visible = true; drawNum(a.to); }
+    if (at(OPEN - 0.1)) { sfx.ding(); if (!a.up) setTimeout(() => sfx.ding(), 380); }
+    L1.open = a.t < OPEN ? 0 : Math.min(1, (a.t - OPEN) * 2.5);
+    if (a.t > OPEN + 0.4) { I.z += (LIFT.z - 1.4 - I.z) * Math.min(1, dt * 4); I.step += dt * 9; }
+    if (a.t > OPEN + 1.2) { I.act = null; L1.open = 1; drawNum(a.to); say(a.to === 1 ? `Floor ${TOP}, the top! Look for room 1004` : 'Floor 1, the lobby', 3); }
   }
   // the bed: boing, boing
   let hop = 0;
@@ -160,7 +164,7 @@ function runInside(dt, C, say) {
   const fade = I.f === 1 && I.z > 8.1 ? 0.18 : 1; I.part.opacity += (fade - I.part.opacity) * Math.min(1, dt * 6); I.partTrim.opacity = I.part.opacity;
   // the person
   I.me.position.set(I.x, I.f * FLOOR + hop, I.z); I.me.rotation.y = I.yaw; I.me.visible = !I.look;     // looking out, the camera stands where the driver's eyes are
-  walkPose(I.me, I.step, sp > 0.08 || (a && (a.id === 'lift' && (a.t < 1.0 || a.t > 3.1))) ? 1 : 0);
+  walkPose(I.me, I.step, sp > 0.08 || (a && (a.id === 'lift' && (a.t < 1.0 || a.t > OPEN + 0.4))) ? 1 : 0);
   I.card.visible = I.key; I.clerk.rotation.y = Math.PI + Math.sin(I.look ? 0 : (I.near && I.near.id === 'desk' ? 0.4 : 0)) * 0.3;
   if (I.look > 0) { I.look -= dt; if (I.look <= 0) I.look = 0; }
   I.near = a ? null : nearest();
@@ -168,12 +172,12 @@ function runInside(dt, C, say) {
 // what the use button says right now (or null: nothing close by)
 function insideLabel() {
   const n = I && !I.act && !I.look ? I.near : null; if (!n) return null;
-  return { desk: I.key ? 'Ring the bell' : 'Check in', lift: I.f ? 'Ride down to floor 1' : 'Ride up to floor 2', door: I.open ? null : I.key ? 'Tap your key card' : 'Room 204', shh: 'Room 202', ice: 'Get some ice', bed: 'Bounce on the bed', lookL: 'Look at the lake', lookU: 'Look at the lake' }[n.id];
+  return { desk: I.key ? 'Ring the bell' : 'Check in', lift: I.f ? 'Ride down to floor 1' : `Ride up to floor ${TOP}`, door: I.open ? null : I.key ? 'Tap your key card' : 'Room 1004', shh: 'Room 1002', ice: 'Get some ice', bed: 'Bounce on the bed', lookL: 'Look at the lake', lookU: 'Look at the lake' }[n.id];
 }
 function insideUse(say) {
   const n = I.near; if (!n || I.act) return;
-  if (n.id === 'desk') { sfx.ding(); if (!I.key) { I.key = true; say('Welcome! Here is your key card for room 204. The first number tells the floor: 204 is on floor 2', 6); } else say('Ding! The clerk smiles. Anything else? Your room is 204, up on floor 2', 4); }
-  if (n.id === 'lift') { I.act = { id: 'lift', t: 0, from: I.f, to: 1 - I.f, up: I.f === 0 }; drawNum(I.f); say(I.f === 0 ? 'Going up! Listen: one ding means up' : 'Going down. Two dings mean down', 3); }
+  if (n.id === 'desk') { sfx.ding(); if (!I.key) { I.key = true; say('Welcome! Here is your key card for room 1004. The first two numbers tell the floor: 1004 is on floor 10, the very top', 6); } else say('Ding! The clerk smiles. Anything else? Your room is 1004, up on floor 10', 4); }
+  if (n.id === 'lift') { I.act = { id: 'lift', t: 0, from: I.f, to: 1 - I.f, up: I.f === 0 }; drawNum(I.f); say(I.f === 0 ? 'Going up! Count the floors with me. Listen: one ding means up' : 'Going down. Two dings mean down', 3); }
   if (n.id === 'door') { if (I.key) { I.open = 0.01; sfx.beep(true); say('Beep! The little light turns green. The card has a tiny chip that tells the lock it\'s you', 5); } else { sfx.beep(false); say('Locked! Get a key card at the front desk', 3); } }
   if (n.id === 'shh') say('A sign on the doorknob says Do not disturb. Someone is sleeping in there. Shh!', 4);
   if (n.id === 'ice') { sfx.crunch(); say('Clunk, clatter! Every floor of a hotel has an ice machine, making new ice all day and night', 5); }
@@ -181,11 +185,11 @@ function insideUse(say) {
   if (n.id === 'lookL' || n.id === 'lookU') { I.look = 5; say('Soubien Lake! See the ducks, and the little rowboat by the dock?', 5); }
 }
 function insideCaption() {
-  if (I.act && I.act.id === 'lift') return I.act.t < 2.2 ? 'The doors close. Going ' + (I.act.up ? 'up' : 'down') : 'Ding! Floor ' + (I.act.to + 1);
+  if (I.act && I.act.id === 'lift') return I.act.t < 1.5 ? 'The doors close. Going ' + (I.act.up ? 'up' : 'down') : I.act.t < OPEN - 0.1 ? 'Floor ' + I.act.at + '...' : 'Ding! Floor ' + (I.act.to ? TOP : 1);
   if (I.look) return 'Looking out at Soubien Lake';
-  if (I.f === 0) return I.key ? 'You have your key card. Ride the elevator up to floor 2' : 'The hotel lobby! Walk to the front desk to check in';
-  if (I.z > 8.1) return I.open ? 'Floor 2. Your door is open' : 'Floor 2. Find room 204';
-  return I.x < 0 ? 'Room 204, looking out over Soubien Lake' : 'Floor 2';
+  if (I.f === 0) return I.key ? `You have your key card. Ride the elevator up to floor ${TOP}` : 'The hotel lobby! Walk to the front desk to check in';
+  if (I.z > 8.1) return I.open ? `Floor ${TOP}. Your door is open` : `Floor ${TOP}. Find room 1004`;
+  return I.x < 0 ? 'Room 1004, way up high over Soubien Lake' : `Floor ${TOP}`;
 }
 // draw it: the camera hangs in front and above, and follows along without ever turning
 const _t = new THREE.Vector3();
@@ -199,7 +203,7 @@ function drawInside(renderer) {
   c.lookAt(lx ? -W - 2 : px, y + (lx ? 1.7 : 0.6), lx ? (I.f ? 3.6 : 4.5) : I.z + 1.6);
   renderer.render(I.scene, c);
 }
-const insideState = () => I ? { x: I.x, z: I.z, floor: I.f + 1, key: I.key, open: I.open > 0.5, near: I.near && I.near.id, act: I.act && I.act.id, look: I.look > 0 } : null;
+const insideState = () => I ? { x: I.x, z: I.z, floor: I.f ? TOP : 1, key: I.key, open: I.open > 0.5, near: I.near && I.near.id, act: I.act && I.act.id, at: I.act && I.act.at, look: I.look > 0 } : null;
 const insideGo = (x, z, f) => { I.x = x; I.z = z; if (f !== undefined && f !== I.f) { I.f = f; I.floors[0].visible = f === 0; I.floors[1].visible = f === 1; } I.near = nearest(); };
 export { buildInside, drawInside, enterInside, insideCaption, insideGo, insideLabel, insideState, insideUse, runInside };
 const leftInside = () => I && I.leave;
