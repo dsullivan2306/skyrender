@@ -1,7 +1,7 @@
 // Jasper's idea: "Jasper said he would like a new car and a new bird" (the car: a race car). Uses the real controls on
 // the screen: the Go and Brake pedals and the steering wheel. Checks that holding Go alone drives (it steers itself),
 // that too fast a bend slides wide into the gravel and a careful one doesn't, the pit stop (crew in, four wheels off
-// and on, rain tires in the rain), racing friends (five lights, then go), the big wreck when he bumps a friend, the soft crash and the fix, and that other
+// and on, rain tires in the rain), racing friends (five lights, then go), the big wreck when he bumps a friend, deciding about the ambulance (both ways), the soft crash and the fix, and that other
 // modes wait for it to come back to the start line.
 export default async ({ page, step, shot, act, click }) => {
   const cap = () => page.$eval('#step', e => e.textContent);
@@ -56,7 +56,13 @@ export default async ({ page, step, shot, act, click }) => {
   v = await until(q => q.crash === 'wreck', 'a big wreck, not driving through', 20, 1); await step(8);
   let w = await page.evaluate(() => ({ shards: window.__race.shards, flag: window.__race.flag, friends: window.__race.friends }));
   must(w.shards > 10 && w.flag === 'c23a2e' && w.friends.filter(f => f.wreck).length === 1, 'pieces fly, and the red flag', w); c = await cap(); must(c.includes('wreck'), 'says so', c); await shot('race-wreck');
-  await step(80); v = await R(); must(v.friends.every(f => f.wreck || f.v < 1), 'everyone else stops for the red flag', v.friends); c = await cap(); must(c.includes('OK'), 'both drivers are OK', c);
+  // Jasper decides: is it big enough for the ambulance? This time, no: the driver is OK
+  const crashNow = () => page.evaluate(() => window.__race.crash), visible = () => page.evaluate(() => [...document.querySelectorAll('#acts button')].filter(b => !b.hidden && getComputedStyle(document.querySelector('#acts')).visibility !== 'hidden').map(b => b.textContent));
+  for (let i = 0; i < 120 && !(await crashNow()).ask; i += 5) await step(5);
+  let k = await crashNow(), btns = await visible(); must(k.ask && btns.includes('Send the ambulance') && btns.includes('Driver is OK') && !btns.includes('Race friends'), 'he decides: ambulance or OK', { k, btns });
+  await step(20); must((await crashNow()).ask, 'it waits for him', {});
+  await act('Driver is OK'); await rest(); await step(4); c = await cap(); must(c.includes('OK') && c.includes('doctor'), 'the driver is OK, and the doctor checks anyway', c);
+  await step(60); v = await R(); must(v.friends.every(f => f.wreck || f.v < 1), 'everyone else stops for the red flag', v.friends); c = await cap(); must(c.includes('OK'), 'both drivers are OK', c);
   w = await page.evaluate(() => window.__race.friends); must(w.some(f => f.arm), 'the other driver waves a thumbs up', w); await shot('race-wreck-ok');
   v = await until(q => q.pit, 'to the pits to fix it', 300); must(!v.race && v.friends.every(f => !f.on && !f.wreck), 'the race is over', v);
   w = await page.evaluate(() => ({ shards: window.__race.shards, flag: window.__race.flag })); must(w.shards === 0 && w.flag === 'e0b82e', 'tidied up', w);
@@ -68,8 +74,15 @@ export default async ({ page, step, shot, act, click }) => {
   // into the tire wall: a soft crash, the driver's fine, and the crew fixes it
   await place(96, -4, 20); await page.evaluate(() => { const g = window.__race; g.r.yaw -= 0.5; g.C.held = true; g.C.steer = 0.4; });
   v = await until(q => q.crash, 'into the tire wall', 100, 1); await page.evaluate(() => { const C = window.__race.C; C.held = false; C.steer = 0; }); await step(14); await shot('race-crash');
-  await step(60); c = await cap(); must(c.includes('OK'), 'the driver is OK', c);
-  v = await until(q => q.pit, 'in the pits to be fixed', 200); v = await until(q => !q.pit, 'fixed', 200); must(v.broke === 0 && v.tires === 'slick', 'good as new', v);
+  // this time he sends the ambulance: it drives in, the paramedics check the driver, and off to Jasper Hospital
+  for (let i = 0; i < 120 && !(await crashNow()).ask; i += 5) await step(5);
+  c = await cap(); must(c.includes('You decide'), 'asks him', c); await shot('race-ask');
+  await act('Send the ambulance'); await rest();
+  for (let i = 0; i < 300 && (await crashNow()).amb < 5.2; i += 5) await step(5);
+  c = await cap(); must(c.includes('paramedics'), 'the paramedics hop out', c); await shot('race-ambulance');
+  for (let i = 0; i < 300 && (await crashNow()).amb < 7.6; i += 5) await step(5);
+  k = await crashNow(); must(k.out, 'the driver is out, being checked', k); c = await cap(); must(c.includes('finger'), 'wiggle your fingers', c); await shot('race-checkup');
+  v = await until(q => q.pit, 'in the pits to be fixed', 400); v = await until(q => !q.pit, 'fixed', 200); must(v.broke === 0 && v.tires === 'slick', 'good as new', v);
 
   // another mode waits for it to get back to the start line
   await step(90); await place(200, 0, 10); await step(2); await click(1); await step(2); c = await cap(); must(c.includes('start line'), 'goes back first', c); await step(400);

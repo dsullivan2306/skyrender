@@ -39,5 +39,6 @@ export const IDEAS = [
   { words: "If I Jasper spins the steering wheel just gently it will not have any 😱 wreck,!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!,",
     when: '2026-12-12', what: 'Steer gently into a racing friend and it\u2019s just a little tap. Steer in hard and it\u2019s a big wreck' },
   { words: 'Jasper would like a hotel near soubien lake ; he wants to be able to go into as the driver of the race car.',
-    when: '2026-12-22', what: 'In Race car, tap Drive to the hotel. Park by Soubien Lake, climb out, check in, ride the elevator, and look out at the lake from room 204' },
+    when: '2026-12-22', what: 'In Race car, tap Drive to the hotel. Park by Soubien Lake, climb out, check in, ride the elevator, and look out at the lake from room 204' },  { words: "When there's a wreck, Jasper will get to decide if it's big enough to send an ambulance to the hospital or not.",
+    when: '2026-12-30', what: "After a crash, you decide: send the ambulance, or the driver is OK. The paramedics check the driver and ride to Jasper Hospital" },
 ];
