@@ -1,7 +1,7 @@
 // Jasper's idea: "Jasper said he would like a new car and a new bird" (the car: a race car). Uses the real controls on
 // the screen: the Go and Brake pedals and the steering wheel. Checks that holding Go alone drives (it steers itself),
 // that too fast a bend slides wide into the gravel and a careful one doesn't, the pit stop (crew in, four wheels off
-// and on, rain tires in the rain), racing friends (five lights, then go), the big wreck when he bumps a friend, deciding about the ambulance (both ways), the soft crash and the fix, and that other
+// and on, rain tires in the rain), the driver's wife in the pit crew (tap to find her), racing friends (five lights, then go), the big wreck when he bumps a friend, deciding about the ambulance (both ways), the soft crash and the fix, and that other
 // modes wait for it to come back to the start line.
 export default async ({ page, step, shot, act, click }) => {
   const cap = () => page.$eval('#step', e => e.textContent);
@@ -36,6 +36,10 @@ export default async ({ page, step, shot, act, click }) => {
   await act('Rain'); await rest(); await place(480, 0, 12); await act('Pit stop'); await rest(); await step(1); c = await cap(); must(c.includes('box, box'), 'the radio call', c);
   v = await until(q => q.pit, 'drives itself into the pits', 800); must(Math.abs(v.x - 11) < 1.5 && Math.abs(v.z) < 1.5, 'stops in its box', v);
   v = await until(q => q.pit && q.pit.off > 0.98, 'the wheels come off', 100, 1); must(v.jack > 0.9, 'up on the jacks', v); must(v.crew.every(p => Math.hypot(p.x - 11, p.z) < 6.5), 'the crew is all there', v.crew); await shot('race-pit');
+  // Jasper's idea: the driver's wife is on the pit crew with a phone, and he can find her. Tap a crew member, then her
+  const tap = async who => { const q = await page.evaluate(w => window.__race.screenOf(w), who); await page.mouse.click(q.x, q.y); await rest(); await step(2); return cap(); };
+  c = await tap(5); must(/jack|tire changer|stop sign/.test(c) && c.includes('find the driver'), 'a crew member says their job', c);
+  c = await tap('wife'); must(c.includes("driver's wife") && await page.evaluate(() => window.__race.found()) === 1, 'and there she is, with her phone', c); await shot('race-wife');
   v = await until(q => !q.pit, 'and down again', 200); must(v.tires === 'rain', 'rain tires for the rain', v); await step(6); await shot('race-rain');
   await act('Rain'); await rest();
 

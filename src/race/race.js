@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { grass, groundSet, reduceMotion, renderer, scene, sun } from '../world/setup.js';
+import { camera, grass, groundSet, reduceMotion, renderer, scene, stage, sun } from '../world/setup.js';
 import { birdSet, cloudSet, puff } from '../scenery/sky.js';
 import { scrollers } from '../scenery/nature.js';
 import { sfx } from '../audio/audio.js';
@@ -23,7 +23,7 @@ import { buildRaceControls } from './controls.js';
 const C = { go: false, brake: false, held: false, steer: 0, touched: false };
 const MZ = 1.55, VMAX = 24, G = Math.PI * 2;
 const r = { x: 0, z: 0, yaw: 0, v: 0, i: 0, off: 0, st: 0, wheel: 0, surf: 'road', slide: 0, roll: 0, pitch: 0, k: 0, t: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', rainK: 0, flapK: 0, draft: 0, squeal: 0, broke: 0, jack: 0, lap: 0, cheer: 0, yellow: 0, thumb: 0, seen: {} };
-let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null, shards = null, V = null, walker = null, walkUI = null, amb = null;
+let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null, shards = null, V = null, walker = null, walkUI = null, amb = null, wife = null;
 const WC = { sx: 0, sy: 0 };          // the walking stick, inside the hotel
 const on = () => S.plan.to === 9;
 const driving = () => on() && settled() && !S.parkState;
@@ -45,6 +45,7 @@ function build() {
     const helm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0x7a2430, roughness: 0.3, metalness: 0.1 })); helm.castShadow = true; walker.add(helm); walker.userData.helm = helm;
     walkUI = buildWalk(WC);
     amb = buildAmbulance(); T.set.add(amb.g); for (const m of amb.crew) T.set.add(m);
+    wife = buildWife(); T.set.add(wife);
     const sg = new THREE.BoxGeometry(0.4, 0.05, 0.26); shards = []; for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6 })); m.castShadow = true; m.visible = false; T.set.add(m); shards.push({ m, vx: 0, vy: 0, vz: 0, spin: 0 }); }
   });
 }
@@ -295,7 +296,7 @@ function fly(d, dt, floor) {
 
 // ---------- the pit stop: the crew runs in, the car goes up on two jacks, four tires off, four tires on ----------
 const SPOTS = [[2.75, -1.8], [-2.75, -1.8], [2.75, 1.8], [-2.75, 1.8], [0, 4.3], [0, -3.7], [1.2, 5.3]];      // by each wheel, front and back jacks, the stop sign
-function startPit(fix) { r.pit = { t: 0, fix }; C.go = C.brake = false; r.v = 0; sfx.latch(); say(fix ? 'In the pits, the crew fixes everything: a new nose, a new wing, four new tires' : 'Pit stop! Every person has one job, and they all do it at the same time', 4); }
+function startPit(fix) { r.pit = { t: 0, fix }; C.go = C.brake = false; r.v = 0; sfx.latch(); say(fix ? 'In the pits, the crew fixes everything: a new nose, a new wing, four new tires' : !r.found ? 'Pit stop! Tap the pit crew to see who does what. Can you find the driver\'s wife?' : 'Pit stop! Every person has one job, and they all do it at the same time', 4); }
 function runPit(dt) {
   const p = r.pit, t0 = p.t; p.t += dt; const at = x => t0 < x && p.t >= x;
   r.jack += ((p.t > 1.1 && p.t < 4.0 ? 1 : 0) - r.jack) * Math.min(1, dt * 9); r.yaw *= 1 - Math.min(1, dt * 4); r.st *= 1 - Math.min(1, dt * 4);
@@ -306,7 +307,39 @@ function runPit(dt) {
   if (at(4.3)) { say(p.fix ? 'Good as new! The crew points: go, go, go!' : r.tires === 'rain' ? 'Rain tires on! Their grooves squeeze the water out of the way' : 'Four new tires! A real crew does this in about two seconds. Go, go, go!', 4); sfx.ding(); }
   if (p.t > 5.2) { r.pit = null; r.x = PIT.off; }
 }
+// Jasper's idea: the driver's wife is on the pit crew, with a phone, and he can find her among the other pit people.
+// She wears the team's maroon like everyone else, but no helmet: her hair is up in a ponytail, and she always has her
+// phone. Tap anyone in the pit crew and they say what their job is; she says who she is. When the car pulls in she holds
+// the phone up for a picture, and after a crash she's on the phone telling the family he's OK.
+function buildWife() {
+  const p = makePerson({ shirt: 0x7a2430, pants: 0x2d3440, skin: 0xe2b48c, hair: 0x8a5a2b }); p.scale.setScalar(1.15);
+  const hair = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.8 });
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8).scale(1, 1.8, 1), hair); tail.position.set(0, 1.0, -0.15); p.add(tail);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.015, 6, 12).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe2c46a })); band.position.set(0, 1.12, -0.13); p.add(band);
+  const phone = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.015), new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.3, emissive: 0x3d5568, emissiveIntensity: 0.4 })); phone.position.set(0, -0.44, 0.06); p.userData.arms[1].add(phone);
+  p.userData.phone = phone; return p;
+}
+// where she stands (by the pit wall, past the end of the crew's line) and what she's doing with the phone
+function runWife() {
+  const p = wife; if (!p) return;
+  p.position.set(PIT.off + 5.2, 0, -5 + 7 * 1.5); p.rotation.y = -Math.PI / 2;
+  const call = !!r.crash, snap = !!r.pit, a = p.userData.arms[1];
+  a.rotation.x = call ? -2.6 : snap ? -1.55 : -0.9; a.rotation.z = call ? 0.45 : 0;
+  p.userData.phone.rotation.x = snap ? -1.55 : 0;
+}
+const JOBS = ['A tire changer! One wheel gun, one tire, done in about two seconds', 'A tire changer! The wheel gun spins the nut off: zzzt', 'A tire changer! Old tire off, new tire on', 'A tire changer! There are four, one for each wheel', 'The front jack! It lifts the nose so the front tires can come off', 'The back jack! It lifts the back of the car', 'The stop sign! It stays down until every tire is on. Then: go!'];
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+function raceTap(e) {
+  if (!on() || !T || !T.set.visible || !wife) return;
+  const rc = stage.getBoundingClientRect(); _ndc.set((e.clientX - rc.left) / rc.width * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  const people = [...T.crew, wife], hit = _ray.intersectObjects(people, true)[0]; if (!hit) return;
+  let o = hit.object; while (o && !people.includes(o)) o = o.parent; if (!o) return;
+  if (o === wife) { r.found = (r.found || 0) + 1; sfx.ding(); say(r.crash ? 'That\'s the driver\'s wife! She\'s on the phone telling the family: he\'s OK!' : r.pit ? 'That\'s the driver\'s wife! She\'s taking a picture of the pit stop for the family' : 'You found the driver\'s wife! She\'s on the pit crew, and her phone sends pictures home to the family', 5); }
+  else { sfx.click(); say(JOBS[T.crew.indexOf(o)] + '. Can you find the driver\'s wife? She has a phone', 4.5); }
+}
 function runCrew(dt) {
+  runWife();
   const p = r.pit, k = p ? (p.t < 4.2 ? sm(c01(p.t / 0.9)) : 1 - sm(c01((p.t - 4.2) / 0.9))) : 0;
   T.crew.forEach((m, n) => {
     const [sx, sz] = SPOTS[n], hx = PIT.off + 5.2, hz = -5 + n * 1.5, x = hx + (PIT.off + sx - hx) * k, z = hz + (sz - hz) * k;
@@ -622,5 +655,5 @@ function raceEye(camera) {
   _p.set(-r.st * 1.5, 0.35 + rig.bot.position.y, 9).applyMatrix4(flyerRef.matrixWorld); camera.lookAt(_p);
 }
 
-window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; }, get crash() { return r.crash ? { phase: r.crash.phase, t: r.crash.t, ask: !!r.crash.ask, choice: r.crash.choice || null, amb: r.crash.amb ? r.crash.amb.t : null, out: !!r.crash.out } : null; }, get trip() { return r.trip ? { phase: r.trip.phase, t: r.trip.t, out: r.trip.out } : null; }, get inside() { return insideState(); }, go: (x, z, f) => insideGo(x, z, f), walk: WC };
-export { drawRaceInside, placeRace, raceAct, raceCaption, raceEye, raceInside, racePose, raceReset, raceView, runRaceCar };
+window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; }, found: () => r.found || 0, screenOf: who => { const p = who === 'wife' ? wife : T.crew[who]; const v = new THREE.Vector3(); p.getWorldPosition(v); v.y += 0.9; v.project(camera); const rc = stage.getBoundingClientRect(); return { x: rc.left + (v.x + 1) / 2 * rc.width, y: rc.top + (1 - v.y) / 2 * rc.height }; }, get crash() { return r.crash ? { phase: r.crash.phase, t: r.crash.t, ask: !!r.crash.ask, choice: r.crash.choice || null, amb: r.crash.amb ? r.crash.amb.t : null, out: !!r.crash.out } : null; }, get trip() { return r.trip ? { phase: r.trip.phase, t: r.trip.t, out: r.trip.out } : null; }, get inside() { return insideState(); }, go: (x, z, f) => insideGo(x, z, f), walk: WC };
+export { drawRaceInside, placeRace, raceTap, raceAct, raceCaption, raceEye, raceInside, racePose, raceReset, raceView, runRaceCar };

@@ -257,7 +257,8 @@ scrub.addEventListener('change', () => { S.scrubbing = false; });
 
 let fitScale = 1;
 let theta = 0.9, phi = 1.15, radius = 17, dragging = false, lastX = 0, lastY = 0, idle = 0;
-stage.addEventListener('pointerdown', e => { if (linked.cab.active) { linked.cabPointerDown(e); stage.setPointerCapture(e.pointerId); return; } if (linked.heliInside()) { linked.heliPointer('down', e); stage.setPointerCapture(e.pointerId); return; } dragging = true; lastX = e.clientX; lastY = e.clientY; stage.setPointerCapture(e.pointerId); });
+let tapAt = null;                              // a quick touch that doesn't drag is a tap on something in the picture
+stage.addEventListener('pointerdown', e => { if (linked.cab.active) { linked.cabPointerDown(e); stage.setPointerCapture(e.pointerId); return; } if (linked.heliInside()) { linked.heliPointer('down', e); stage.setPointerCapture(e.pointerId); return; } dragging = true; lastX = e.clientX; lastY = e.clientY; tapAt = { x: e.clientX, y: e.clientY, t: performance.now() }; stage.setPointerCapture(e.pointerId); });
 stage.addEventListener('pointermove', e => {
   if (linked.cab.active) { linked.cabPointerMove(e); return; }
   if (linked.heliInside()) { linked.heliPointer('move', e); return; }
@@ -266,7 +267,7 @@ stage.addEventListener('pointermove', e => {
   phi = Math.min(1.5, Math.max(0.25, phi - (e.clientY - lastY) * 0.006));
   lastX = e.clientX; lastY = e.clientY; idle = 0;
 });
-stage.addEventListener('pointerup', e => { dragging = false; if (linked.cab.active) linked.cabPointerUp(e); else if (linked.heliInside()) linked.heliPointer('up', e); });
+stage.addEventListener('pointerup', e => { dragging = false; if (linked.cab.active) linked.cabPointerUp(e); else if (linked.heliInside()) linked.heliPointer('up', e); else if (tapAt && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 9 && performance.now() - tapAt.t < 600) linked.raceTap(e); tapAt = null; });
 stage.addEventListener('wheel', e => { e.preventDefault(); if (linked.cab.active) { linked.cabWheel(e); return; } radius = Math.min(32, Math.max(8, radius + e.deltaY * 0.012)); }, { passive: false });
 
 function resize() {

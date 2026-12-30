@@ -41,4 +41,6 @@ export const IDEAS = [
   { words: 'Jasper would like a hotel near soubien lake ; he wants to be able to go into as the driver of the race car.',
     when: '2026-12-22', what: 'In Race car, tap Drive to the hotel. Park by Soubien Lake, climb out, check in, ride the elevator, and look out at the lake from room 204' },  { words: "When there's a wreck, Jasper will get to decide if it's big enough to send an ambulance to the hospital or not.",
     when: '2026-12-30', what: "After a crash, you decide: send the ambulance, or the driver is OK. The paramedics check the driver and ride to Jasper Hospital" },
+  { words: "On the racecar, he wants the driver's wife to be a pit person and to have a phone, and for Jasper to be able to identify her among the other pit people.",
+    when: '2026-12-30', what: "At the pit stop, tap the pit crew to see who does what. Can you find the driver's wife? She has a phone" },
 ];
