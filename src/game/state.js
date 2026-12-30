@@ -75,7 +75,8 @@ const ENV = [
   { runway: 0, track: 0, pad: 1, launch: 0, road: 0, farm: 0 },   // helicopter: on the landing pad
   { runway: 0, track: 0, pad: 1, launch: 0, road: 0, farm: 0 },   // tank: on the pad in Jasper's Valley
   { runway: 0, track: 0, pad: 0, launch: 0, road: 0, farm: 0 },   // race car: on the start line at Jasper Raceway (race/race.js brings its own track)
-  { runway: 0, track: 0, pad: 0, launch: 0, road: 0, farm: 0 }    // hummingbird: on a twig in Jasper's garden (bird/bird.js)
+  { runway: 0, track: 0, pad: 0, launch: 0, road: 0, farm: 0 },   // hummingbird: on a twig in Jasper's garden (bird/bird.js)
+  { runway: 0, track: 0, pad: 1, launch: 0, road: 0, farm: 0 }    // police car: by the police station in Jasper's Valley (police/police.js)
 ];
 
 const S = {
@@ -105,7 +106,7 @@ const S = {
   // tank (tank/tank.js): away from home, so a new mode waits until it's back
   tankAway: false, tankSpeed: 0,
   // race car (race/race.js): the same, and how fast it's going
-  raceAway: false, raceSpeed: 0, raceIndoors: false,
+  raceAway: false, raceSpeed: 0, raceIndoors: false, policeAway: false, policeSpeed: 0,
   // hummingbird (bird/bird.js): the same, and how hard its wings are humming
   birdAway: false, birdHum: 0,
   // toggles: which are switched on, and how far each has animated
@@ -130,7 +131,7 @@ const box = new THREE.Box3();           // the toy's bounding box this frame, me
 
 const settled = () => S.tt >= S.plan.T;
 const targetMode = () => S.pending ?? S.plan.to;
-const airborne = () => settled() && ((S.plan.to === 3 && S.launchT > 4.5) || (S.plan.to === 0 && S.planeT > 2) || (S.plan.to === 7 && S.heliAway) || (S.plan.to === 8 && S.tankAway) || (S.plan.to === 9 && S.raceAway) || (S.plan.to === 10 && S.birdAway));
+const airborne = () => settled() && ((S.plan.to === 3 && S.launchT > 4.5) || (S.plan.to === 0 && S.planeT > 2) || (S.plan.to === 7 && S.heliAway) || (S.plan.to === 8 && S.tankAway) || (S.plan.to === 9 && S.raceAway) || (S.plan.to === 10 && S.birdAway) || (S.plan.to === 11 && S.policeAway));
 function say(text, secs = 1.6) { S.flash = { text, until: S.clockT + secs }; }
 
 export { ENV, S, box, airborne, c01, clamp01, ease, flyer, lerp, lerpJ, linked, rig, say, settled, sm, targetMode, wrap };

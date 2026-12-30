@@ -43,4 +43,6 @@ export const IDEAS = [
     when: '2026-12-30', what: "After a crash, you decide: send the ambulance, or the driver is OK. The paramedics check the driver and ride to Jasper Hospital" },
   { words: "On the racecar, he wants the driver's wife to be a pit person and to have a phone, and for Jasper to be able to identify her among the other pit people.",
     when: '2026-12-30', what: "At the pit stop, tap the pit crew to see who does what. Can you find the driver's wife? She has a phone" },
+  { words: "Finally, he wants to have a Police Car as one of the transformed states, with police car action items and similar interactivity as the racecar, tank, etc. newer ones in a way that is fun, engaging, and can teach.",
+    when: '2026-12-30', what: "Tap Police car. Lights, siren, radar, pull over a speeding car, and radio calls: ducks crossing, a kitten up a tree, a flat tire" },
 ];

@@ -10,13 +10,21 @@
 // 'race' is the race car (Jasper's idea), mode button 9. Its side pods swing forward like the rover's, so those same
 // move-last and move-first rules apply to it, but every pose it needs is written out (or borrowed by name).
 // 'bird' is the hummingbird (from the same idea), mode button 10 (key 0).
-const MODES = ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'rover', 'heli', 'tank', 'race', 'bird'];
+// 'police' is the police car (Jasper's idea), mode button 11. It grows out of the race car's shape: a joint with a race pose
+// and no police pose takes the race pose, and the race car's (the rover's) move-last and move-first rules apply to it.
+// Then its own parts fold out around it: a closed body, windows with the officer inside, a light bar, a push bumper.
+const MODES = ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'rover', 'heli', 'tank', 'race', 'bird', 'police'];
 
 // three.js names every part it makes with Math.random. Parts made inside quietly() use their own numbers instead,
 // so adding them doesn't change anything random that's built afterwards (and the exact-screenshot tests stay exact).
 let qseed = 0x7a2430;
 const qrnd = () => { qseed = (qseed + 0x6D2B79F5) | 0; let x = Math.imul(qseed ^ (qseed >>> 15), 1 | qseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 function quietly(fn) { const keep = Math.random; Math.random = qrnd; try { return fn(); } finally { Math.random = keep; } }
+// alone() is quietly() with a number line all its own, for parts added after everything else: using quietly's numbers
+// would shift the numbers of every quietly() that runs later (the rain on the race track, for one).
+let aseed = 0x2f4a6a;
+const arnd = () => { aseed = (aseed + 0x6D2B79F5) | 0; let x = Math.imul(aseed ^ (aseed >>> 15), 1 | aseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+function alone(fn) { const keep = Math.random; Math.random = arnd; try { return fn(); } finally { Math.random = keep; } }
 
 function buildRig(THREE, tex) {
   const H = Math.PI / 2, PI = Math.PI;
@@ -167,7 +175,7 @@ function buildRig(THREE, tex) {
     const base = { p: (spec.plane && spec.plane.p) || [0, 0, 0], r: (spec.plane && spec.plane.r) || [0, 0, 0], S: (spec.plane && spec.plane.S) || [1, 1, 1] };
     const full = q => mk(pivot, { p: (q && q.p) || base.p, r: (q && q.r) || base.r, S: (q && q.S) || base.S });
     g.userData = {
-      poses: MODES.map(m => { const q = m === 'tank' && spec.tank === undefined && spec.rover !== undefined ? spec.rover : spec[m]; return full(typeof q === 'string' ? spec[q] : q); }),
+      poses: MODES.map(m => { const q = m === 'tank' && spec.tank === undefined && spec.rover !== undefined ? spec.rover : m === 'police' && spec.police === undefined && spec.race !== undefined ? spec.race : spec[m]; return full(typeof q === 'string' ? spec[q] : q); }),
       stow: spec.stow ? full(spec.stow) : full(base),
       open: spec.open ? full(spec.open) : null,
       snork: spec.snork ? full(spec.snork) : null,          // the tank's snorkel pose, used only in deep water
@@ -611,7 +619,7 @@ function buildRig(THREE, tex) {
 
     // Engine: rides the wing, swivels to keep pointing the right way in every mode
     const e = J(w, [s * 1.1, -0.35, 0.35], {
-      ord: 4.5, train: { r: [0, -s * 1.384, 0] }, rover: { p: [s * 0.393, 0, -0.074], r: [0, s * 1.757, 0] }, heli: { p: [-s * HE.ex, 0.22, -HE.ez], r: [0, -s * HE.psi, 0] }, race: { p: [s * 1.007, s > 0 ? -0.79 : -0.83, -1.054], r: [0, -s * RC.th, 0] }, bird: { p: [-s * 0.738, -0.22, -0.764], r: [0, -s * BI.fold, 0] }, truck: { r: [0, -s * 1.384, 0] }, rocket: { r: [0, -s * 0.73, 0] },
+      ord: 4.5, train: { r: [0, -s * 1.384, 0] }, rover: { p: [s * 0.393, 0, -0.074], r: [0, s * 1.757, 0] }, heli: { p: [-s * HE.ex, 0.22, -HE.ez], r: [0, -s * HE.psi, 0] }, race: { p: [s * 1.007, s > 0 ? -0.79 : -0.83, -1.054], r: [0, -s * RC.th, 0] }, police: { p: [s * 1.007, s > 0 ? -0.17 : -0.21, -1.054], r: [0, -s * RC.th, 0] }, bird: { p: [-s * 0.738, -0.22, -0.764], r: [0, -s * BI.fold, 0] }, truck: { r: [0, -s * 1.384, 0] }, rocket: { r: [0, -s * 0.73, 0] },
       say: { train: s > 0 ? 'Jet engines swing around into water tanks' : null, truck: null, rocket: s > 0 ? 'Engines swivel to point straight down' : null, heli: s > 0 ? 'Jet engines settle on the roof, to spin the blades' : null, bird: s > 0 ? 'The jet engines become big chest muscles, the ones that flap' : null, race: s > 0 ? 'The jet engines tuck in behind the driver and gulp air' : null }
     });
     engs.push(e);
@@ -1039,7 +1047,7 @@ function buildRig(THREE, tex) {
       R.arms = R.arms || []; R.arms.push(a);
     }
     // the back wing: two halves fold along the body, then swing out wide; the flap on top tips flat on the straights
-    const rw = J(root, [0, 0.28, 0.5], { kind: 'acc', ord: 3, race: { p: [0, 0.72, -1.35] }, say: { race: 'A big wing rises up at the back' } });
+    const rw = J(root, [0, 0.28, 0.5], { kind: 'acc', ord: 3, race: { p: [0, 0.72, -1.35] }, police: 'plane', say: { race: 'A big wing rises up at the back' } });
     for (const x of [-0.13, 0.13]) rw.add(box(0.04, 0.6, 0.28, M.gun, x, -0.3, 0.05));
     rw.add(box(0.16, 0.09, 0.06, R.rain, 0, -0.42, -0.16));
     for (const s of [1, -1]) {
@@ -1049,7 +1057,7 @@ function buildRig(THREE, tex) {
       const f = new THREE.Group(); f.position.set(0, 0.2, -0.08); h.add(f); f.add(box(1.1, 0.03, 0.26, M.white, s * 0.56, 0, -0.1)); R.flaps.push(f);
     }
     // the cockpit: a dark opening, the driver in a helmet, the steering wheel, and the halo over the top
-    const ck = J(root, [0, -0.12, 1.15], { kind: 'acc', ord: 4, race: { p: [0, 0.66, 0.95] }, say: { race: 'The driver pops up, under a strong halo' } });
+    const ck = J(root, [0, -0.12, 1.15], { kind: 'acc', ord: 4, race: { p: [0, 0.66, 0.95] }, police: 'plane', say: { race: 'The driver pops up, under a strong halo' } });
     const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.1, 24).scale(1, 1, 1.75), M.dark); ck.add(hole);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.05, 8, 28).rotateX(H).scale(1, 1, 1.75), M.livery); rim.position.y = 0.04; ck.add(rim);
     const drv = new THREE.Group(); drv.position.set(0, 0.02, -0.12); ck.add(drv);
@@ -1121,10 +1129,64 @@ function buildRig(THREE, tex) {
     return R;
   });
 
+  // ---------- the police car's own parts (Jasper's idea): a body, windows with the officer, lights, a push bumper ----------
+  // Every piece waits folded small inside the body and grows out around the race car's shape, which carries the wheels.
+  // The body is white with Skyrender's maroon stripe. The light bar is red on the driver's side and blue on the other,
+  // like real American police cars. The big number on the roof is real too: it's how a police helicopter tells the cars
+  // apart from up high. The thin rod at the back is the radio's antenna.
+  const policeFrom = joints.length;
+  const police = alone(() => {
+    const R = { lights: [new THREE.MeshStandardMaterial({ color: 0x8a1a1a, emissive: 0xff2a1a, emissiveIntensity: 0.15, roughness: 0.3 }), new THREE.MeshStandardMaterial({ color: 0x1a2a8a, emissive: 0x2a5aff, emissiveIntensity: 0.15, roughness: 0.3 })],
+      head: new THREE.MeshStandardMaterial({ color: 0xf3f1ea, emissive: 0xfff6d8, emissiveIntensity: 0.25 }), tail: new THREE.MeshStandardMaterial({ color: 0x8a1a1a, emissive: 0xff2a1a, emissiveIntensity: 0.35 }) };
+    const pw = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.45, metalness: 0.15 }), tint = new THREE.MeshStandardMaterial({ color: 0x18222b, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.9 });
+    const navy = new THREE.MeshStandardMaterial({ color: 0x23324a, roughness: 0.8 }), skin = new THREE.MeshStandardMaterial({ color: 0xc98e64, roughness: 0.8 });
+    const part = (pv, ord, say) => J(bot, pv, { kind: 'acc', ord, plane: { p: [-pv[0], 0.1 - pv[1], 1.2 - pv[2]], S: [0.02, 0.02, 0.02] }, police: { p: [0, 0, 0], S: [1, 1, 1] }, say: { police: say } });
+    // the body, black and white like a classic American police cruiser: a low hood in front, a trunk at the back, and
+    // wheel arches so the tires show. The jet engines tuck down inside it, under the trunk.
+    const blk = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.45, metalness: 0.2 });
+    const body = part([0, -0.14, 1.25], 2.2, 'A black and white body folds out around the wheels');
+    const W2 = 3.16, seg = (z0, z1, mat, y0 = -0.36, y1 = 0.6) => body.add(box(W2, y1 - y0, z1 - z0, mat, 0, (y0 + y1) / 2, (z0 + z1) / 2 - 1.25));
+    seg(0.35, 2.75, pw); seg(3.95, 4.9, blk); seg(-2.45, -0.85, blk);                      // doors (white), the nose and the tail (black)
+    seg(2.75, 3.95, blk, 0.3, 0.6); seg(-0.85, 0.35, blk, 0.3, 0.6);                   // over the wheels: just the tops, so the tires show
+    for (const [z0, z1] of [[2.75, 3.95], [-0.85, 0.35]]) body.add(box(1.86, 0.66, z1 - z0, M.dark, 0, 0.0, (z0 + z1) / 2 - 1.25));   // dark wheel wells behind the tires
+    body.add(box(W2 + 0.01, 0.06, 2.4, M.livery, 0, 0.3, 1.55 - 1.25));                   // a thin maroon line along the doors (Skyrender's own)
+    for (const s2 of [1, -1]) { body.add(decal(tex && tex.police, 1.9, 0.42, [s2 * (W2 / 2 + 0.006), 0.1, 1.55 - 1.25], [s2, 0, 0], [0, 1, 0])); body.add(decal(tex && tex.star, 0.42, 0.42, [s2 * (W2 / 2 + 0.006), 0.18, 2.45 - 1.25], [s2, 0, 0], [0, 1, 0])); }
+    body.add(box(W2 + 0.04, 0.2, 0.22, M.dark, 0, -0.3, 4.9 - 1.25), box(W2 + 0.04, 0.2, 0.22, M.dark, 0, -0.3, -2.45 - 1.25));   // bumpers
+    for (const x of [-1.05, 1.05]) { body.add(box(0.6, 0.16, 0.04, R.head, x, 0.34, 4.92 - 1.25)); body.add(box(0.6, 0.14, 0.04, R.tail, x, 0.34, -2.47 - 1.25)); }
+    // the cabin: windshield and back window sloped, like a real car, with the officer at the wheel (on the left, like
+    // American cars) and Car 7 painted on the roof
+    const cab = part([0, 0.6, 1.0], 2.7, 'Windows rise up. The officer is inside');
+    const prof = new THREE.Shape([[-1.55, 0], [-0.85, 0.82], [0.95, 0.82], [1.75, 0]].map(([z, y]) => new THREE.Vector2(z, y)));
+    const glass = new THREE.ExtrudeGeometry(prof, { depth: 2.7, bevelEnabled: false }); glass.rotateY(H); glass.translate(-1.35, 0, 0);
+    cab.add(new THREE.Mesh(glass, tint));
+    cab.add(box(2.76, 0.08, 1.86, blk, 0, 0.86, 0.05));                                     // the roof
+    for (const x of [-1.33, 1.33]) cab.add(box(0.06, 0.8, 0.12, blk, x, 0.41, 0.12));      // the posts between the windows
+    cab.add(decal(tex && tex.roofNum, 1.2, 1.2, [0, 0.902, 0.05], [0, 1, 0], [0, 0, 1]));
+    const officer = new THREE.Group(); officer.position.set(0.6, 0.12, 0.45); cab.add(officer);
+    officer.add(box(0.46, 0.5, 0.3, navy, 0, 0, 0)); officer.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), skin).translateY(0.38));
+    officer.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.09, 14), navy).translateY(0.52)); officer.add(box(0.26, 0.025, 0.14, M.dark, 0, 0.49, 0.15));
+    // the light bar, across the roof
+    const bar = part([0, 1.59, 1.05], 3.2, 'Red and blue lights rise on the roof');
+    bar.add(box(2.0, 0.09, 0.36, M.dark, 0, -0.04, 0));
+    bar.add(box(0.84, 0.15, 0.32, R.lights[0], 0.52, 0.07, 0), box(0.84, 0.15, 0.32, R.lights[1], -0.52, 0.07, 0), box(0.18, 0.12, 0.3, R.head, 0, 0.06, 0));
+    // the push bumper, for nudging a stuck car gently out of the way
+    const push = part([0, -0.22, 5.08], 3.0, 'A push bumper slides out in front');
+    for (const x of [-0.6, 0.6]) push.add(box(0.1, 0.72, 0.1, M.dark, x, 0.05, 0));
+    push.add(box(1.4, 0.1, 0.1, M.dark, 0, 0.36, 0), box(1.4, 0.1, 0.1, M.dark, 0, -0.15, 0));
+    // the radio antenna, on the trunk
+    const ant = part([0.95, 0.46, -1.9], 3.4, null);
+    ant.add(box(0.03, 0.9, 0.03, M.dark, 0, 0.45, 0));
+    Object.assign(R, { body, cab, bar, push, ant, officer });
+    for (const j of joints.slice(policeFrom)) j.userData.tankOnly = true;      // tucked away inside, they stay put in a truck crash
+    for (const j of joints.slice(policeFrom)) j.traverse(o => { if (o.isMesh) o.userData.tank = true; });
+    R.stowed = [body, cab, bar, push, ant];
+    return R;
+  });
+
   bot.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
   const headJ = head;
   const cur = joints.map(j => ({ P: j.userData.poses[0].P.slice(), R: j.userData.poses[0].R.slice(), S: j.userData.poses[0].S.slice() }));
-  return { bot, joints, cur, fans, flames, wheels, drivers, rods, truckWheels, navLights, M, head: headJ, stack: stackJ, sideDoor: sd, mask, named, truckBits, sizeBits, jr, cargo, airbag, tractorBits, heli, tank, race, bird };
+  return { bot, joints, cur, fans, flames, wheels, drivers, rods, truckWheels, navLights, M, head: headJ, stack: stackJ, sideDoor: sd, mask, named, truckBits, sizeBits, jr, cargo, airbag, tractorBits, heli, tank, race, bird, police };
 }
 
 // ---------- morph planner ----------
@@ -1142,10 +1204,10 @@ function planMorph(rig, to, fromMode) {
     return 0;
   };
   // the tank and the race car grow out of the rover shape, so the rover's rules for moving parts in order count for them too
-  const asRover = m => m === 'tank' || m === 'race' ? 'rover' : m;
+  const asRover = m => m === 'tank' || m === 'race' || m === 'police' ? 'rover' : m;
   const target = asRover(MODES[to]);
-  fromMode = fromMode === MODES.indexOf('tank') || fromMode === MODES.indexOf('race') ? MODES.indexOf('rover') : fromMode;
-  const lab = u => MODES[to] in u.say ? u.say[MODES[to]] : u.say[target];      // a tank caption, or else the rover's
+  fromMode = fromMode === MODES.indexOf('tank') || fromMode === MODES.indexOf('race') || fromMode === MODES.indexOf('police') ? MODES.indexOf('rover') : fromMode;
+  const lab = u => MODES[to] in u.say ? u.say[MODES[to]] : MODES[to] === 'police' && 'race' in u.say ? u.say.race : u.say[target];      // a tank caption, or else the rover's (the police car borrows the race car's)
   const A = [], B = [], C = [];
   rig.joints.forEach((j, i) => {
     const u = j.userData;
@@ -1235,7 +1297,7 @@ function poseRig(rig, plan, t, ease) {
   });
   // The helicopter's parts aren't drawn while they're all the way inside, shut in where nobody could see them.
   for (const j of rig.heli.stowed) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) > 1e-9; }
-  for (const j of [...rig.race.stowed, ...rig.bird.stowed]) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) + Math.abs(j.scale.x - p.S[0]) > 1e-9; }
+  for (const j of [...rig.race.stowed, ...rig.bird.stowed, ...rig.police.stowed]) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) + Math.abs(j.scale.x - p.S[0]) > 1e-9; }
   for (const j of rig.tank.stowed) { const p = j.userData.poses[0]; j.visible = Math.abs(j.position.x - p.P[0]) + Math.abs(j.position.y - p.P[1]) + Math.abs(j.position.z - p.P[2]) > 1e-9; }
   layTracks(rig);
   // Visor glows only while the face is showing
@@ -1302,4 +1364,4 @@ function exactBox(THREE, root, skip) {
   return box;
 }
 
-export { MODES, buildRig, exactBox, planMorph, poseRig, quietly };
+export { MODES, alone, buildRig, exactBox, planMorph, poseRig, quietly };

@@ -89,6 +89,13 @@ const Q = {
     ['I wonder why a wet road shines at night?', 'Water fills all the tiny bumps in the road, so it\'s smooth like a mirror. The moonlight bounces right off it into your eyes.'],
     ['I wonder why race cars break into pieces in a crash?', 'Breaking off soaks up the bump, like a bike helmet does. The driver sits inside a super strong shell that doesn\'t break.'],
   ],
+  police: [
+    ['I wonder why police lights are red and blue?', 'Red can be seen from far away, and blue shows up best in the dark. Together they\'re hard to miss, day or night.'],
+    ['I wonder how radar knows how fast a car is going?', 'It sends out a radio beep and listens for the echo off the car. A car coming closer squeezes the echo, and the faster it goes, the more it squeezes.'],
+    ['I wonder what 10-4 means?', 'It means: message received, I understand. Police radios use short number codes so calls stay quick and clear.'],
+    ['I wonder why there\'s a big number on the roof?', 'So a police helicopter can tell the cars apart from way up high. This one is Car 7.'],
+    ['I wonder what you\'d do if you were a police officer for a day?', 'What do you think? Who would you help first?'],
+  ],
   bird: [
     ['I wonder how a hummingbird stays still in the air?', 'Its wings draw a sideways figure eight, so they push air down on the way forward and on the way back. Try Slow motion.'],
     ['I wonder why some flowers are shaped like long tubes?', 'A tube fits a hummingbird\'s beak just right. The bird gets a drink, and the flower gets its pollen carried.'],
@@ -107,7 +114,7 @@ function place() {
   const m = S.plan.to;
   if (m === 0 || m === 6) { const pu = linked.planetUI ? linked.planetUI() : {}; if (pu.landed) return pu.where === 'moon' ? 'moon' : 'mars'; return S.alt > 150 ? 'space' : 'plane'; }
   if (m === 3) return S.alt > 150 ? 'space' : 'rocket';
-  return ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'plane', 'heli', 'tank', 'race', 'bird'][m];
+  return ['plane', 'robot', 'train', 'rocket', 'truck', 'tractor', 'plane', 'heli', 'tank', 'race', 'bird', 'police'][m];
 }
 // Taps take turns: a question about this place, one with a number in it, another about this place, then one about
 // something he met a while ago (learn/wonders.js and learn/remember.js pick what's right for him).

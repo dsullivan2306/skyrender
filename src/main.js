@@ -29,6 +29,7 @@ import * as heli from './heli/heli.js';             // Jasper's helicopter: flyi
 import * as tank from './tank/tank.js';             // Jasper's tank: two track levers, the turret, the practice range
 import * as race from './race/race.js';             // Jasper's race car: Jasper Raceway, the pit crew, racing friends
 import * as bird from './bird/bird.js';             // Jasper's bird: a hummingbird in a giant garden, and a blue jay
+import * as police from './police/police.js';       // Jasper's police car: Car 7 on patrol in the valley
 
-link({ ...truck, ...cabin, ...moonTrip, ...planets, ...heli, ...tank, ...race, ...bird });
+link({ ...truck, ...cabin, ...moonTrip, ...planets, ...heli, ...tank, ...race, ...bird, ...police });
 start();

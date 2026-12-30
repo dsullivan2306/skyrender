@@ -61,7 +61,8 @@ const ACTIONS = [
   [{ id: 'use', label: 'Use it', press: true }, { id: 'hosp', label: 'Fly in the hospital', press: true }, { id: 'crew', label: 'Board the crew', press: true }, { id: 'inside', label: 'Sit inside' }, { id: 'door', label: 'Open door' }, { id: 'tail', label: 'Stop tail blades' }, { id: 'lights', label: 'Lights' }, { id: 'fhome', label: 'Fly home', press: true }, { id: 'name', label: 'Name this place', press: true }],
   [{ id: 'fire', label: 'Fire!', press: true }, { id: 'more', label: 'More targets' }, { id: 'smoke', label: 'Smoke', press: true }, { id: 'thatch', label: 'Open hatch' }, { id: 'trail', label: 'Up the trail', press: true }, { id: 'bridge', label: 'Plan a bridge', press: true }, { id: 'name', label: 'Name this place', press: true }, { id: 'lights', label: 'Lights' }, { id: 'thome', label: 'Back home', press: true }],
   [{ id: 'race', label: 'Race friends' }, { id: 'pit', label: 'Pit stop', press: true }, { id: 'eye', label: 'Ride along' }, { id: 'flap', label: 'Wing flap' }, { id: 'rain', label: 'Rain' }, { id: 'rhome', label: 'Back to start', press: true }, { id: 'amb', label: 'Send the ambulance', press: true }, { id: 'okd', label: 'Driver is OK', press: true }, { id: 'hotel', label: 'Drive to the hotel', press: true }, { id: 'hin', label: 'Go inside', press: true }, { id: 'huse', label: 'Use', press: true }],
-  [{ id: 'slow', label: 'Slow motion' }, { id: 'jay', label: 'Call the blue jay', press: true }, { id: 'eyes', label: 'Bird eyes' }, { id: 'heart', label: 'Heartbeat', press: true }, { id: 'bhome', label: 'Back home', press: true }]
+  [{ id: 'slow', label: 'Slow motion' }, { id: 'jay', label: 'Call the blue jay', press: true }, { id: 'eyes', label: 'Bird eyes' }, { id: 'heart', label: 'Heartbeat', press: true }, { id: 'bhome', label: 'Back home', press: true }],
+  [{ id: 'plights', label: 'Lights' }, { id: 'siren', label: 'Siren' }, { id: 'radar', label: 'Radar', press: true }, { id: 'pull', label: 'Pull over', press: true }, { id: 'call', label: 'Radio call', press: true }, { id: 'phome', label: 'Back to the station', press: true }],
 ];
 
 const center = new THREE.Vector3();
@@ -75,7 +76,7 @@ function startMorph(m) {
   if (m === 2) { S.trainT = 0; S.stationTravel = 0; }
   if (m === 4) { S.truckT = 0; }
   if (m === 5) { S.tractorT = 0; }
-  linked.heliReset(); linked.tankReset(); linked.raceReset(); linked.birdReset(); dockReset();
+  linked.heliReset(); linked.tankReset(); linked.raceReset(); linked.birdReset(); linked.policeReset(); dockReset();
   S.on = { size: 'medium' }; buildActions(-1);
   if (reduceMotion) S.tt = S.plan.T;
   sfx.whirr(Math.min(S.plan.T, 2.5));
@@ -102,7 +103,7 @@ function caption() {
   if (S.parkState === 1) return S.homeK < 1 ? 'Heading home...' : S.parkZ < 0.5 ? (S.parkRobot ? 'The front door opens' : 'The garage door rolls up') : S.parkZ < S.parkD - 0.1 ? (S.parkRobot ? 'Robot marches into his house' : 'Pulling into the garage') : 'Closing up for the night';
   if (S.parkState === 2) return S.parkRobot ? 'Robot is home. Sweet dreams!' : 'All parked. Sweet dreams!';
   if (S.parkState === 3) return 'Coming back out to play';
-  if (S.pending !== null) return S.plan.to === 7 ? 'Flying home to the landing pad first' : S.plan.to === 8 ? 'Back to the home pad first' : S.plan.to === 9 ? 'Back to the start line first' : S.plan.to === 10 ? 'Back to the home perch first' : S.plan.to === 0 ? 'Coming in to land' : 'Coming back down to the pad';
+  if (S.pending !== null) return S.plan.to === 7 ? 'Flying home to the landing pad first' : S.plan.to === 8 ? 'Back to the home pad first' : S.plan.to === 9 ? 'Back to the start line first' : S.plan.to === 10 ? 'Back to the home perch first' : S.plan.to === 11 ? 'Back to the police station first' : S.plan.to === 0 ? 'Coming in to land' : 'Coming back down to the pad';
   if (!settled()) {
     let text = 'Transforming';
     for (const s of S.paused ? S.plan.allSteps : S.plan.steps) if (S.tt >= s.at) text = s.label;   // scrubbing shows every step
@@ -114,6 +115,7 @@ function caption() {
   if (S.plan.to === 8) return linked.tankCaption();
   if (S.plan.to === 9) return linked.raceCaption();
   if (S.plan.to === 10) return linked.birdCaption();
+  if (S.plan.to === 11) return linked.policeCaption();
   if (S.plan.to === 2) return S.trainT < 2.5 ? 'All aboard at Jasper Junction!' : !S.on.stop && crossingCaption() ? crossingCaption() : S.on.stop ? (S.trainSpeed > 0.5 ? 'Brakes on, slowing down' : 'Stopped on the tracks') : S.trainSpeed < 5 ? 'Departing the station' : 'Chugging down the tracks';
   if (S.plan.to === 5) return S.tractorT < 1.5 ? 'Skyfly the tractor, ready for farm work!' : S.on.plow ? (plowCaption() || 'Skyfly plows the field for Jasper\'s farm') : S.tractorSpeed < 0.3 ? 'Skyfly is parked by the pasture' : 'Skyfly rolls down the farm lane past the animals';
   if (dockOn()) return dockCaption();
@@ -129,6 +131,7 @@ modeBtns.forEach(b => b.addEventListener('click', () => go(+b.dataset.mode)));
 addEventListener('keydown', e => {
   if (e.target !== document.body) return;
   if (e.key >= '0' && e.key <= '9') go(e.key === '0' ? 10 : e.key >= '7' ? +e.key : +e.key - 1);
+  if (e.key === '-') go(11);
 });
 // ---------- season button ----------
 const seasonBtn = document.getElementById('season');
@@ -209,6 +212,7 @@ function doAction(a, b) {
   if (S.plan.to === 8) linked.tankAct(a.id);
   if (S.plan.to === 9) linked.raceAct(a.id);
   if (S.plan.to === 10) linked.birdAct(a.id);
+  if (S.plan.to === 11) linked.policeAct(a.id);
   if (a.id === 'meteors') { if (linked.planetUI().landed) linked.meteorButton(); else S.meteorStorm = true; }   // the meteors keep falling when he lands on the Moon
   if (a.id === 'stuck' || a.id === 'fight') linked.stormButton(a.id);
   if (a.id === 'space' || (a.id === 'meteors' && !linked.planetUI().landed) || (a.id === 'astro' && !linked.planetUI().landed)) linked.moonAction(a.id);
@@ -250,6 +254,7 @@ scrub.addEventListener('input', () => {
   if (S.plan.to === 8) linked.tankReset();
   if (S.plan.to === 9) linked.raceReset();
   if (S.plan.to === 10) linked.birdReset();
+  if (S.plan.to === 11) linked.policeReset();
   S.scrubbing = true; S.paused = true; S.launchT = 0; S.planeT = 0; S.trainT = 0;
   S.tt = scrub.value / 1000 * S.plan.T;
 });
@@ -326,7 +331,7 @@ function frame() {
   if (S.pending !== null) {
     if (S.plan.to === 3) S.launchT = Math.max(0, S.launchT - sdt * 4);
     if (S.plan.to === 0 && S.planeAlt <= 0) S.planeT = Math.max(0, S.planeT - sdt * (S.planeT > PLANE_LIFT ? 2.5 : 1.2));   // down from space first
-    const down = S.plan.to === 7 ? !S.heliAway : S.plan.to === 8 ? !S.tankAway : S.plan.to === 9 ? !S.raceAway : S.plan.to === 10 ? !S.birdAway : S.plan.to === 3 ? S.launchT === 0 : S.planeT <= 0;
+    const down = S.plan.to === 7 ? !S.heliAway : S.plan.to === 8 ? !S.tankAway : S.plan.to === 9 ? !S.raceAway : S.plan.to === 10 ? !S.birdAway : S.plan.to === 11 ? !S.policeAway : S.plan.to === 3 ? S.launchT === 0 : S.planeT <= 0;
     if (down) { const m = S.pending; S.pending = null; S.launchT = 0; S.planeT = 0; if (m !== S.plan.to) startMorph(m); else setButtons(); }
   } else if (!S.paused && S.tt < S.plan.T) {
     const tt0 = S.tt;
@@ -341,7 +346,7 @@ function frame() {
   runPark(dt); runHall(dt);
   applyToggles(dt);
   linked.noseTuck(); linked.runBoarding(dt);
-  linked.heliPose(); linked.tankPose(); linked.racePose();
+  linked.heliPose(); linked.tankPose(); linked.racePose(); linked.policePose();
 
   // ---- the world blends along with the transformation ----
   const k = ease(clamp01(S.tt / S.plan.T)), goal = ENV[S.plan.to];
@@ -352,6 +357,7 @@ function frame() {
   linked.runTank(dt, sdt, live);              // the tank (tank/tank.js), in the same valley
   linked.runRaceCar(dt, sdt, live);           // the race car (race/race.js), on its own track
   linked.runBird(dt, sdt, live);              // the hummingbird (bird/bird.js), in its garden
+  linked.runPolice(dt, sdt, live);            // the police car (police/police.js), on patrol in the valley
   const air = runPlane(sdt, live);            // 0 on the ground, 1 cruising above the clouds
 
   let { onPad, sp } = startRocket(sdt, live);
@@ -467,6 +473,7 @@ function frame() {
   linked.placeHeli(flyer, beam);                           // the helicopter, wherever Jasper is flying it
   linked.placeTank(flyer, beam);                           // the tank, sitting on the hill it's driving over
   linked.placeRace(flyer);                                 // the race car, turned the way it's steering
+  linked.placePolice(flyer);                               // the police car, turned the way it's going
   linked.placeBird(flyer);                                 // the hummingbird: its wings beat here, after the toy has been measured
   center.y += flyer.position.y;
 
@@ -498,6 +505,7 @@ function frame() {
     const jet = S.plan.to === 0 && !inCab ? 0.25 * Math.min(1, S.planeSpeed / 28 + air) : 0;
     const truckOn = S.plan.to === 4 && settled() && !S.on.wreck && !S.parkState, tractorOn = S.plan.to === 5 && settled() && !S.parkState;
     const raceOn = S.plan.to === 9 && settled() && !S.parkState && !S.raceIndoors, rv = S.raceSpeed, gearK = rv < 1 ? 0 : (rv % 5) / 5;   // a race car's engine climbs, then drops a little each time it changes gear
+    const policeOn = S.plan.to === 11 && settled() && !S.parkState, pv = Math.min(1, (S.policeSpeed || 0) / 14);   // a car engine, like the big rig's but lighter
     const tankOn = S.plan.to === 8 && settled() && !S.parkState, tk = Math.min(1, S.tankSpeed / 5.5);   // a tank's big engine growls deeper as it works harder
     const rotor = inCab ? 0 : S.heliRpm;                   // a helicopter chops: each blade slaps the air as it comes by
     const spool = inCab ? cabEng : rotor > 0 ? rotor * 0.45 : S.plan.to === 0 ? Math.min(1, S.planeSpeed / 28 + air) : 0;
@@ -506,8 +514,8 @@ function frame() {
       roar: inCab ? 0.1 + 0.35 * cabEng : Math.min(0.9, roar * 0.8 + jet + 0.1 * rotor),
       rumbleHz: roar > 0.05 ? 260 + 300 * roar : jet > 0.05 ? 900 : 140,
       // diesels thump because each cylinder fires in turn; the slow tractor thumps slower
-      engHz: rotor > 0 ? 4 + 9 * rotor : S.birdHum > 0 ? 53 + Math.sin(S.clockT * 5) * 3 : raceOn ? 46 + 3.2 * rv + 46 * gearK : tankOn ? 18 + 34 * tk : truckOn ? 30 + 50 * Math.min(1, S.truckSpeed / 16) : 20 + 15 * Math.min(1, S.tractorSpeed / 3.6) + Math.sin(S.clockT * 7) * 1.5,
-      eng: rotor > 0 ? 1.1 * c01(rotor * 2) : S.birdHum > 0 ? 0.4 * S.birdHum : raceOn ? 0.45 + 0.4 * Math.min(1, rv / 10) : tankOn ? 0.7 + 0.4 * tk : truckOn ? 0.6 + 0.4 * Math.min(1, S.truckSpeed / 16) : tractorOn ? 0.7 : 0,
+      engHz: rotor > 0 ? 4 + 9 * rotor : S.birdHum > 0 ? 53 + Math.sin(S.clockT * 5) * 3 : raceOn ? 46 + 3.2 * rv + 46 * gearK : policeOn ? 34 + 46 * pv : tankOn ? 18 + 34 * tk : truckOn ? 30 + 50 * Math.min(1, S.truckSpeed / 16) : 20 + 15 * Math.min(1, S.tractorSpeed / 3.6) + Math.sin(S.clockT * 7) * 1.5,
+      eng: rotor > 0 ? 1.1 * c01(rotor * 2) : S.birdHum > 0 ? 0.4 * S.birdHum : raceOn ? 0.45 + 0.4 * Math.min(1, rv / 10) : policeOn ? 0.45 + 0.35 * pv : tankOn ? 0.7 + 0.4 * tk : truckOn ? 0.6 + 0.4 * Math.min(1, S.truckSpeed / 16) : tractorOn ? 0.7 : 0,
       whineHz: 1800 + 1700 * spool, whine: spool > 0.02 ? 0.4 + 0.6 * spool : 0,
       wind: !inCab && air > 0.3 && sp < 0.5 ? air * (1 - 2 * sp) : 0,
       birds: ground && !S.night ? (S.env.farm > 0.5 ? 0.9 : 0.5) : 0,
@@ -534,10 +542,10 @@ function frame() {
   const tallest = box.max.y - box.min.y;
   const span = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
   const want = Math.max(1, 0.7 * tallest / Math.tan(camera.fov * Math.PI / 360) / 17, span / 11, 1 + 1.0 * sm(S.homeK)) * (1 - sm(S.viewK)) + 1.7 * sm(S.viewK);
-  fitScale += (want * (1 + 0.25 * xk + 0.15 * rk + 0.8 * (mvr.on ? sm(mvr.sk) : 0) + linked.heliView().zoom + linked.tankView().zoom + linked.raceView().zoom + linked.birdView().zoom) - fitScale) * (1 - Math.exp(-dt * 2));
+  fitScale += (want * (1 + 0.25 * xk + 0.15 * rk + 0.8 * (mvr.on ? sm(mvr.sk) : 0) + linked.heliView().zoom + linked.tankView().zoom + linked.raceView().zoom + linked.birdView().zoom + linked.policeView().zoom) - fitScale) * (1 - Math.exp(-dt * 2));
   idle += dt;
   if (!dragging && idle > 2 && !reduceMotion && S.homeK < 0.01) {
-    const hv = linked.heliView().on ? linked.heliView() : linked.raceView().on ? linked.raceView() : linked.birdView().on ? linked.birdView() : linked.tankView();
+    const hv = linked.heliView().on ? linked.heliView() : linked.raceView().on ? linked.raceView() : linked.birdView().on ? linked.birdView() : linked.policeView().on ? linked.policeView() : linked.tankView();
     if (hv.on && hv.chase) {                          // flying the helicopter: the camera follows behind its tail
       const d = (((hv.theta ?? hv.yaw + Math.PI - 0.3) - theta) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; theta += d * Math.min(1, dt * 1.8 * (hv.quick || 1)); phi += (hv.phi - phi) * Math.min(1, dt * (hv.room ? 1.6 : 0.6));
     } else if (settled() && S.plan.to === 0 && sp > 0.5) {   // in space, the plane turns so the huge Moon is right behind it

@@ -107,7 +107,17 @@ function makeTextures() {
     g.strokeText('SKYFLY', 270, 150); g.fillText('SKYFLY', 270, 150);
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { skyfly.draw(skyfly.c.getContext('2d'), skyfly.c.width, skyfly.c.height); skyfly.tx.needsUpdate = true; });
-  return { emblem: emblem.tx, word: word.tx, tailgate: tailgate.tx, trailer: trailer.tx, box: boxTex.tx, skyfly: skyfly.tx };
+  // POLICE for the police car's doors, and the big number for its roof (a helicopter reads it from up high). Made with
+  // their own random numbers (three.js names every new texture with Math.random), so nothing made afterwards shifts.
+  let seed = 911; const keep = Math.random; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let police, roofNum, star;
+  try {
+    police = mk(512, 112, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#1d2433'; g.font = '800 92px Karla, "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POLICE', w / 2, h / 2 + 4); });
+    star = mk(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#c9a24a'; g.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 24 : 58, a = -Math.PI / 2 + k * Math.PI / 5; g.lineTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); } g.closePath(); g.fill(); });   // a plain gold star badge
+    roofNum = mk(256, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#1d2433'; g.font = '800 210px Karla, "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('7', w / 2, h / 2 + 10); });
+  } finally { Math.random = keep; }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const t of [police, roofNum, star]) { t.draw(t.c.getContext('2d'), t.c.width, t.c.height); t.tx.needsUpdate = true; } });
+  return { emblem: emblem.tx, word: word.tx, tailgate: tailgate.tx, trailer: trailer.tx, box: boxTex.tx, skyfly: skyfly.tx, police: police.tx, roofNum: roofNum.tx, star: star.tx };
 }
 
 export { makeTextures };

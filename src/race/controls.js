@@ -2,8 +2,8 @@
 // way a real race car has them (the right foot presses Go, the left foot presses Brake). The wheel springs back when
 // he lets go, and then the car steers itself along the road, so holding Go is enough to drive a lap: he can think
 // about one thing (how fast) and add steering when he's ready. Page only, no 3D.
-function buildRaceControls(C) {
-  const root = document.createElement('div'); root.id = 'racec'; root.hidden = true; root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Race car controls');
+function buildRaceControls(C, id = 'racec', label = 'Race car controls') {      // the police car uses the same wheel and pedals
+  const root = document.createElement('div'); root.id = id; root.hidden = true; root.setAttribute('role', 'group'); root.setAttribute('aria-label', label);
   const left = document.createElement('div'), right = document.createElement('div'); left.className = 'heli-side'; right.className = 'heli-side'; root.append(left, right);
 
   // the steering wheel: drag it left or right

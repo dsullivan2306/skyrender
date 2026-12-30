@@ -64,6 +64,11 @@ results.push(await measure('Race car', async () => {                      // rac
   await page.getByRole('button', { name: 'Rain', exact: true }).tap(); await page.getByRole('button', { name: 'Race friends', exact: true }).tap(); await page.waitForTimeout(10000);
   await page.evaluate(() => { window.__race.C.go = true; });
 }));
+results.push(await measure('Police car', async () => {                    // driving down the main road with lights and siren
+  await page.tap('[data-mode="11"]'); await page.waitForTimeout(9000);
+  await page.getByRole('button', { name: 'Lights', exact: true }).tap(); await page.getByRole('button', { name: 'Siren', exact: true }).tap();
+  await page.evaluate(() => { const g = window.__police; g.place(17, -30, 0); g.C.go = true; });
+}));
 results.push(await measure('Hummingbird', async () => {                   // flying, with the blue jay around
   await page.tap('[data-mode="10"]'); await page.waitForTimeout(12000);
   await page.getByRole('button', { name: 'Call the blue jay', exact: true }).tap(); await page.evaluate(() => { const g = window.__bird; g.place(4, 8, 0); Object.assign(g.C, { sx: 0.6, sy: 0.4 }); });
