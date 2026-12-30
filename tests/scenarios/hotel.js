@@ -1,7 +1,7 @@
 // Jasper's idea: "Jasper would like a hotel near soubien lake ; he wants to be able to go into as the driver of the race
 // car." Drive to the hotel (the valley comes out, the car pulls up under the canopy), Go inside (the driver climbs out,
 // helmet off, around the front of the car and in), walking with the real stick, the locked door, checking in, the
-// elevator up, the key card, the bed, the window over the lake, the ice machine, the do-not-disturb room, down again,
+// elevator up, the key card, the bed, his wife (who plays baseball), going to sleep and waking up, the family asleep next door, the window over the lake, the ice machine, the do-not-disturb room, down again,
 // back out to the car, back to the raceway, and another mode waiting for it.
 export default async ({ page, step, shot, act, click }) => {
   const st = () => page.evaluate(() => ({ trip: window.__race.trip, inside: window.__race.inside, cap: document.querySelector('#step').textContent, btns: [...document.querySelectorAll('#acts button')].filter(b => !b.hidden).map(b => b.textContent), x: window.__race.r.x, z: window.__race.r.z }));
@@ -48,12 +48,19 @@ export default async ({ page, step, shot, act, click }) => {
   // in the room: the bed, and the window over the lake
   await go(-2.4, 6.0, 1); await act('Bounce on the bed'); await step(28); v = await st(); must(v.inside.act === 'bed', 'bouncing', v.inside); await shot('hotel-bed');
   v = await until(q => !q.inside.act, 'done bouncing', 120);
+  // Jasper's ideas: his wife is here (a pit crew member who plays baseball), and they can go to sleep
+  await go(-5.4, 4.6, 1); v = await st(); must(v.btns.includes('Say hi'), 'his wife is in the room', v.btns);
+  await act('Say hi'); await step(4); v = await st(); must(v.cap.includes('baseball') && v.inside.act === 'catch', 'she plays baseball: watch her catch', v); await step(40);
+  await go(-4.3, 3.2, 1); await act('Go to sleep'); await step(60); v = await st(); must(v.inside.asleep, 'asleep in bed', v); await shot('hotel-sleep');
+  v = await until(q => !q.inside.act, 'good morning', 200); must(!v.inside.asleep && v.cap.includes('morning'), 'and then it is morning', v.cap);
+  // and in room 1002 next door, a family asleep
+  await go(4, 9.4, 1); await step(6); await shot('hotel-family');
   await go(-6.4, 3.6, 1); await act('Look at the lake'); for (let i = 0; i < 40; i++) await step(1);
   v = await st(); must(v.inside.look && v.cap.includes('Soubien Lake'), 'looking out over Soubien Lake', v); await shot('hotel-window');
   await step(80);
   // the hallway: the ice machine, and someone sleeping in room 202
   await go(6.0, 10.6, 1); await act('Get some ice'); await step(2); v = await st(); must(v.cap.includes('ice machine'), 'ice', v.cap);
-  await go(4, 9.4, 1); await act('Room 1002'); await step(2); v = await st(); must(v.cap.includes('Do not disturb'), 'shh, someone is sleeping', v.cap);
+  await go(4, 9.4, 1); await act('Room 1002'); await step(2); v = await st(); must(v.cap.includes('Do not disturb') && v.cap.includes('two kids'), 'shh, a family is sleeping', v.cap);
   // down again: two dings going down
   await go(-5.5, 10.6, 1); await act('Ride down to floor 1'); v = await until(q => q.inside.floor === 1 && !q.inside.act, 'back down in the lobby', 200);
 

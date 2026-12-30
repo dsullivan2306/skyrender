@@ -47,4 +47,12 @@ export const IDEAS = [
     when: '2026-12-30', what: "Tap Police car. Lights, siren, radar, pull over a speeding car, and radio calls: ducks crossing, a kitten up a tree, a flat tire" },
   { words: "I want a good humongous enormous biiiiiiiiiiiiiiiiig!!!!hotel!!!!!!!",
     when: '2026-12-18', what: 'The hotel at Soubien Lake is now ten floors tall! Ride the elevator all the way up to room 1004, with a landing pad on the roof' },
+  { words: "The racer can also sleep on the bed with a wife who will be a good pit and baseball player",
+    when: '2026-12-22', what: "In the hotel, say hi to the driver's wife (she plays baseball!), then tap Go to sleep. Zzz... good morning!" },
+  { words: "I\u2019m going to be able to see the kids or grownup in the bedroom sleeping",
+    when: '2026-12-30', what: "Up on floor 10, look into room 1002: a grown-up and two kids are fast asleep" },
+  { words: "I\u2019m going to be able to see the kids or grownup sleeping in the bedroom",
+    when: '2026-12-30', what: "Up on floor 10, look into room 1002: a grown-up and two kids are fast asleep" },
+  { words: "He can sleep on his bed",
+    when: '2026-12-30', what: "In room 1004, tap Go to sleep: the driver sleeps in his bed" },
 ];
