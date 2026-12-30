@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { grass, groundSet, scene } from '../world/setup.js';
 import { birdSet, cloudSet } from '../scenery/sky.js';
 import { makeCar } from '../scenery/road.js';
+import { scrollers } from '../scenery/nature.js';
 import { sfx } from '../audio/audio.js';
 import { S, c01, ease, rig, say, settled, sm } from '../game/state.js';
 import { alone } from '../rig/rig.js';
@@ -78,7 +79,14 @@ function build() {
     const hazard = new THREE.MeshStandardMaterial({ color: 0x8a5a1a, emissive: 0xffa42a, emissiveIntensity: 0 });
     for (const x of [-0.7, 0.7]) for (const z of [-2.3, 2.3]) add(B(0.25, 0.15, 0.05), hazard, x, 0.75, z, flat);
     const cones = [0, 1].map(() => { const c = new THREE.Group(); add(new THREE.ConeGeometry(0.25, 0.7, 12), M(0xe8662a, 0.7), 0, 0.35, 0, c); add(new THREE.CylinderGeometry(0.17, 0.2, 0.08, 12), M(0xf3f1ea), 0, 0.32, 0, c); c.visible = false; g.add(c); return c; });
-    extras = { g, ducks, tree, kitten, girl, flat, hazard, cones };
+    // a lost puppy, and the boy it belongs to
+    const pup = new THREE.Group(); g.add(pup); pup.visible = false; const fur = M(0xb08a5a, 0.9);
+    add(B(0.4, 0.3, 0.7), fur, 0, 0.35, 0, pup); add(B(0.3, 0.28, 0.3), fur, 0, 0.6, 0.42, pup); add(B(0.1, 0.1, 0.12), M(0x2d2a26), 0, 0.58, 0.6, pup);
+    for (const x of [-0.12, 0.12]) { add(B(0.08, 0.18, 0.06), M(0x6b4a2a), x, 0.74, 0.36, pup); for (const z of [-0.22, 0.22]) add(B(0.1, 0.22, 0.1), fur, x, 0.11, z, pup); }
+    add(B(0.32, 0.06, 0.06), M(0x7a2430), 0, 0.5, 0.3, pup); add(new THREE.SphereGeometry(0.04, 8, 6), M(0xd8b04a, 0.3, { metalness: 0.7 }), 0, 0.45, 0.34, pup);   // the collar and its tag
+    const tail = new THREE.Group(); tail.position.set(0, 0.45, -0.35); pup.add(tail); add(B(0.06, 0.06, 0.3), fur, 0, 0.05, -0.12, tail);
+    const boy = makePerson({ shirt: 0xc9903a, pants: 0x3f6e9a, skin: 0xd9a47a, hair: 0x6b4a2a }); boy.scale.setScalar(0.9); boy.visible = false; g.add(boy);
+    extras = { g, ducks, tree, kitten, girl, flat, hazard, cones, pup, tail, boy };
     // the officer, for getting out of the car
     cop = makePerson({ shirt: 0x23324a, pants: 0x23324a, skin: 0xc98e64, hair: 0x2d2a26, hat: true }); cop.scale.setScalar(1.35); cop.visible = false; scene.add(cop);
     // the arrow that points to where dispatch sent him, floating over the car
@@ -100,20 +108,40 @@ const CALLS = [
   { id: 'ducks', at: [16, -4], say: 'Dispatch to Car 7: a mother duck and her ducklings want to cross the main road. Can you help? The officer answers: 10-4! That means message received' },
   { id: 'kitten', at: [38, -24], say: 'Dispatch to Car 7: a kitten is stuck up a tree near the lake, and a girl is waiting below. 10-4, on the way!' },
   { id: 'flat', at: [19.5, 34], say: 'Dispatch to Car 7: a car has a flat tire on the main road, north of home. 10-4, on the way!' },
+  { id: 'puppy', at: [-8, 48], say: 'Dispatch to Car 7: a lost puppy is wandering near the hospital. Its family must be worried. 10-4, on the way!' },
 ];
+// Jasper's idea: "I'm going to be able to choose the problem that I have to fix". Radio call opens dispatch's list of
+// calls, each with how far away it is, and he picks the one to take.
+const PICK = { ducks: 'Ducks want to cross the road', kitten: 'A kitten is stuck up a tree', flat: 'A car has a flat tire', puppy: 'A lost puppy needs its family' };
+let card = null;
+function pickCall() {
+  if (!card) {
+    card = document.createElement('div'); card.id = 'callCard'; card.hidden = true; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Choose a call');
+    card.innerHTML = '<p class="ideas-title">Dispatch to Car 7</p><p class="bc-q">Which problem will you fix?</p><div class="call-list"></div><div class="ideas-actions place-acts"><button type="button" class="bc-no">Not now</button></div>';
+    document.body.append(card);
+    card.querySelector('.bc-no').addEventListener('click', () => { card.hidden = true; });
+    card.addEventListener('click', e => { const b = e.target.closest('[data-call]'); if (!b) return; card.hidden = true; startCall(b.dataset.call); });
+  }
+  const list = card.querySelector('.call-list'); list.textContent = '';
+  for (const c of CALLS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.call = c.id; b.className = 'call-pick'; b.textContent = `${PICK[c.id]}: ${distTo(c)} steps away`; list.append(b); }
+  card.hidden = false; sfx.quindar();
+}
+const closePick = () => { if (card) card.hidden = true; };
 function placeCalls() {
-  const { ducks, tree, flat } = extras;
+  const { ducks, tree, flat, pup, boy } = extras;
+  pup.position.set(CALLS[3].at[0] - 1.5, 0, CALLS[3].at[1] + 1.5); boy.position.set(CALLS[3].at[0] - 9, 0, CALLS[3].at[1] + 9);
   tree.position.set(CALLS[1].at[0] + 2.5, 0, CALLS[1].at[1] - 2.5);
   flat.position.set(CALLS[2].at[0], 0, CALLS[2].at[1]); flat.rotation.y = Math.PI;
   ducks.position.set(12.2, 0, CALLS[0].at[1]);
 }
-function startCall() {
-  const c = CALLS[p.calls % CALLS.length]; p.calls++;
+function startCall(id) {
+  const c = CALLS.find(k => k.id === id) || CALLS[p.calls % CALLS.length]; p.calls++;
   p.call = { ...c, t: 0, phase: 'go' }; sfx.quindar(); say(c.say, 7);
   const { ducks, flat, cones, kitten, hazard } = extras;
   ducks.visible = c.id === 'ducks'; ducks.position.x = 12.2; ducks.children.forEach((d, i) => { d.position.set(0, 0, -i * 0.7); d.rotation.y = Math.PI / 2; });
   kitten.position.set(1.0, 2.75, 0); kitten.visible = true;
   flat.visible = c.id === 'flat'; flat.rotation.z = c.id === 'flat' ? 0.05 : 0; for (const k of cones) k.visible = false; hazard.emissiveIntensity = 0;
+  extras.pup.visible = c.id === 'puppy'; extras.boy.visible = false; placeCalls();
 }
 // how far there is still to go, in steps (a step is about a meter)
 const distTo = c => Math.round(Math.hypot(c.at[0] - center().x, c.at[1] - center().z));
@@ -140,6 +168,14 @@ function runCall(dt) {
     if (at(6.2)) { kitten.visible = false; sfx.ding(); say('The girl hugs her kitten. Thank you, officer!', 4); }
     girl.userData.arms[1].rotation.x = c.t > 6.2 ? -2.6 + Math.sin(p.t * 7) * 0.3 : -0.5;
     if (c.t > 8.5) done('Kitten safe! Tap Radio for the next call');
+  }
+  if (c.id === 'puppy') {
+    const { pup, tail, boy } = extras; copOut(c.t, { x: pup.position.x + 0.9, z: pup.position.z - 0.9 });
+    tail.rotation.y = Math.sin(p.t * 14) * 0.6;
+    if (at(2.6)) say('The officer kneels down and reads the tag on the collar: it has the family\'s phone number. A quick call...', 5);
+    if (at(5.0)) { boy.visible = true; sfx.ding(); say('Here comes the boy, running! The puppy wags and wags. Hooray!', 4); }
+    if (c.t > 5.0) { const u = c01((c.t - 5.0) / 2.2); boy.position.set(CALLS[3].at[0] - 9 + 7 * u, 0, CALLS[3].at[1] + 9 - 7 * u); boy.rotation.y = Math.PI * 0.75; walkPose(boy, p.t * 10, u < 1 ? 1 : 0); if (u >= 1) boy.userData.arms[0].rotation.x = boy.userData.arms[1].rotation.x = -1.2; }
+    if (c.t > 9) { pup.visible = false; boy.visible = false; done('The puppy is home with its family. Tap Radio call for another problem'); }
   }
   if (c.id === 'flat') {
     copOut(c.t, { x: flat.position.x - 1.8, z: flat.position.z + 3.4 });
@@ -211,6 +247,14 @@ function runStop(dt) {
   }
 }
 
+// trees standing on the roads sink out of the way while the police car is out, and come back afterwards (like the race
+// track's); the traffic drives these roads, so nothing should be standing on them
+let sunk = null;
+function roadDist(x, z) { let best = 1e9; for (let i = 1; i < ROUTE.length; i++) { const [ax, az] = ROUTE[i - 1], [bx, bz] = ROUTE[i], dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(ax + dx * u - x, az + dz * u - z)); } return best; }
+function sinkRoadTrees(k) {
+  if (k > 0 && !sunk) sunk = scrollers.filter(q => q.obj.type === 'Group' && roadDist(q.obj.position.x, q.obj.position.z) < 4.6).map(q => ({ o: q.obj, y: q.obj.position.y }));
+  if (sunk) { for (const q of sunk) { q.o.position.y = q.y - 24 * sm(k); q.o.visible = k < 0.99; q.o.userData.down = k > 0.5; } if (k === 0) { for (const q of sunk) q.o.userData.down = false; sunk = null; } }
+}
 // ---------- driving ----------
 function blocked(x, z) {
   if (Math.hypot(x, z) > EDGE - 6) return 'edge';
@@ -223,23 +267,56 @@ function blocked(x, z) {
 }
 const BUMP = { edge: 'That\'s the edge of the valley. Turn around', lake: 'Water! Police cars can\'t swim. Back up and go around', creek: 'The creek is too deep. Find a bridge', building: 'Bump! Back up and go around', trees: 'Trees in the way. Back up and go around', steep: 'Too steep for a car' };
 function drive(dt) {
-  const steer = C.held ? C.steer : 0;
+  if (p.auto && C.touched) { p.auto = null; S.on.auto = false; press('auto', false); say('You took over. Autopilot off', 2.5); }
+  const A = p.auto ? autoDrive() : null, go = A ? !!A.go : C.go, brake = A ? !!A.brake : C.brake;
+  if (A && A.rev) p.v = Math.max(-3, p.v - 8 * dt);
+  const steer = A ? (A.steer || 0) : C.held ? C.steer : 0;
   p.st += (steer - p.st) * Math.min(1, dt * 8);
-  if (C.go && p.v < TOP) p.v += Math.max(0.5, 6 * (1 - p.v / TOP)) * dt;
-  else if (!C.brake) p.v -= Math.sign(p.v) * Math.min(Math.abs(p.v), (1.5 + Math.abs(p.v) * 0.08) * dt);
-  if (C.brake) { if (p.v > 0.05) { p.v = Math.max(0, p.v - 14 * dt); p.stopT = 0; } else { p.stopT = (p.stopT || 0) + dt; if (p.stopT > 0.35) p.v = Math.max(-4, p.v - 5 * dt); } } else if (C.go && p.v < 0) p.v = Math.min(0, p.v + 10 * dt);
+  if (go && p.v < TOP) p.v += Math.max(0.5, 6 * (1 - p.v / TOP)) * dt;
+  else if (!brake && !(A && A.rev)) p.v -= Math.sign(p.v) * Math.min(Math.abs(p.v), (1.5 + Math.abs(p.v) * 0.08) * dt);
+  if (brake) { if (p.v > 0.05) { p.v = Math.max(0, p.v - 14 * dt); p.stopT = 0; } else if (!A) { p.stopT = (p.stopT || 0) + dt; if (p.stopT > 0.35) p.v = Math.max(-4, p.v - 5 * dt); } } else if (go && p.v < 0) p.v = Math.min(0, p.v + 10 * dt);
   p.yaw += -p.st * Math.sign(p.v || 1) * Math.min(1.1, Math.abs(p.v) / 4) * dt;
   const nx = p.x + Math.sin(p.yaw) * p.v * dt, nz = p.z + Math.cos(p.yaw) * p.v * dt;
   // check the front (or the back, backing up) of the car where it would be
   const ahead = Math.sign(p.v) * 2.9, fx = nx + Math.sin(p.yaw) * ahead, fz = nz + MZ + Math.cos(p.yaw) * ahead;
   let why = Math.abs(p.v) > 0.01 ? blocked(fx, fz) : null;
   const y0 = hillAt(p.x, p.z + MZ), y1 = hillAt(fx, fz); if (!why && Math.abs(p.v) > 0.01 && (y1 - y0) / 2.9 > 0.42) why = 'steep';
-  if (why) { if (Math.abs(p.v) > 2 && p.bumpT <= 0) { sfx.thump(); say(BUMP[why], 3); p.bumpT = 1.5; } p.v = 0; }
+  if (why) { if (Math.abs(p.v) > 2 && p.bumpT <= 0 && !p.auto) { sfx.thump(); say(BUMP[why], 3); p.bumpT = 1.5; } if (p.auto && p.v > 0) p.auto.back = 1.2; p.v = 0; }
   else { p.x = nx; p.z = nz; }
   p.bumpT -= dt;
   p.y += (hillAt(p.x, p.z + MZ) - p.y) * Math.min(1, dt * 8);
   p.wheel += p.v * dt / 0.55;
 }
+// ---------- the autopilot ----------
+// Jasper's idea: "Jasper said he would like a autopilot". It drives the car by itself: onto the main road, along it, and
+// off it to the call, keeping to the speed limit and slowing down to stop close by. With no call it patrols the road.
+// Touching the wheel or the pedals turns it off, the way a real car's driver takes over. Real self-driving cars watch the
+// road with cameras and sensors, and the person in the driver's seat stays ready to take over.
+function autopilot(onNow) {
+  if (onNow) { p.auto = { dir: 1 }; C.touched = false; say('Autopilot on! It keeps to the speed limit and drives itself. Touch the wheel or the pedals to take over', 5); sfx.beep(true); }
+  else { p.auto = null; say('Autopilot off. You\'re driving', 2.5); }
+}
+// the spot on the road closest to (x, z), as a distance along it
+function nearRoad(x, z) { let best = 0, bd = 1e9; for (let d = 0; d <= LEN; d += 1) { const q = onRoute(d, 1, 0), dd = Math.hypot(q.x - x, q.z - z); if (dd < bd) { bd = dd; best = d; } } return { d: best, off: bd }; }
+function autoDrive() {
+  if (p.cop || (p.call && p.call.phase === 'help') || (p.stop && p.stop.phase === 'talk')) return { steer: 0, brake: true };      // the officer is out: wait
+  const c = center(), call = p.call && p.call.phase === 'go' ? p.call : null, me = nearRoad(c.x, c.z);
+  let aim, want = LIMIT / MPH;
+  if (call) {
+    const goal = nearRoad(call.at[0], call.at[1]), far = Math.hypot(call.at[0] - c.x, call.at[1] - c.z);
+    const dir = goal.d > me.d ? 1 : -1;
+    if (far < 14 || (Math.abs(goal.d - me.d) < 8 && me.off < 4)) { aim = { x: call.at[0], z: call.at[1] }; want = Math.min(want, Math.max(0, (far - 6) * 0.9)); }
+    else { aim = onRoute(me.d + dir * (me.off > 3 ? 10 : 9), dir, 1.1); if (me.off > 2) want = Math.min(want, 5); }      // join the road at a slant, slowly
+  } else {
+    if (me.d > LEN - 6) p.auto.dir = -1; if (me.d < 6) p.auto.dir = 1;
+    aim = onRoute(me.d + p.auto.dir * (me.off > 3 ? 10 : 9), p.auto.dir, 1.1); if (me.off > 2) want = Math.min(want, 5);
+  }
+  if (p.auto.back > 0) { p.auto.back -= 1 / 60; return { steer: Math.max(-1, Math.min(1, wrapA(Math.atan2(aim.x - c.x, aim.z - c.z) - p.yaw) * 2.4)), rev: true }; }   // blocked: back up a little, turning, and try again
+  const yawTo = Math.atan2(aim.x - c.x, aim.z - c.z), diff = wrapA(yawTo - p.yaw);
+  if (Math.abs(diff) > 1.4) want = Math.min(want, 3);                       // turning around: go slowly
+  return { steer: Math.max(-1, Math.min(1, -diff * 2.4)), go: p.v < want - 0.3, brake: p.v > want + 0.8 };
+}
+
 // ---------- buttons ----------
 function goHome(why) { if (p.home) return; p.home = why; p.homeT = 0; fadeEl().style.opacity = '1'; }
 function runHome(dt) {
@@ -254,16 +331,18 @@ function policeAct(id) {
   if (id === 'radar') radar();
   if (id === 'pull') pullOver();
   if (id === 'call' && p.stop) { say('First, finish talking with the driver', 2.5); return; }
-  if (id === 'call') { if (p.call && p.call.phase !== 'done') say(`The call is still waiting: ${distTo(p.call)} steps that way. Follow the arrow`, 4); else startCall(); }
+  if (id === 'call') { if (p.call && p.call.phase !== 'done') say(`The call is still waiting: ${distTo(p.call)} steps that way. Follow the arrow`, 4); else pickCall(); }
+  if (id === 'auto') autopilot(S.on.auto);
   if (id === 'phome') { if (atHome()) say('We are at the station', 1.6); else goHome('button'); }
 }
 const atHome = () => Math.hypot(p.x, p.z) < 0.1 && Math.abs(wrapA(p.yaw)) < 0.01 && Math.abs(p.v) < 0.01;
 function reset() {
-  Object.assign(p, { x: 0, z: 0, yaw: 0, v: 0, st: 0, y: 0, radar: null, stop: null, call: null, cop: null, home: null, homeT: 0 });
+  Object.assign(p, { x: 0, z: 0, yaw: 0, v: 0, st: 0, y: 0, radar: null, stop: null, call: null, cop: null, home: null, homeT: 0, auto: null });
+  closePick();
   Object.assign(C, { go: false, brake: false, held: false, steer: 0, touched: false });
-  S.on.plights = S.on.siren = false;
+  S.on.plights = S.on.siren = S.on.auto = false;
   if (cop) cop.visible = false; if (arrow) arrow.visible = false;
-  if (extras) { extras.ducks.visible = false; extras.flat.visible = false; for (const k of extras.cones) k.visible = false; extras.kitten.visible = true; }
+  if (extras) { extras.pup.visible = false; extras.boy.visible = false; extras.ducks.visible = false; extras.flat.visible = false; for (const k of extras.cones) k.visible = false; extras.kitten.visible = true; }
   if (traffic) traffic.forEach((t, n) => { t.want = t.mph; t.warned = false; t.pull = 0; t.stopped = false; });
 }
 function policeReset() { reset(); }
@@ -274,7 +353,8 @@ function policeCaption() {
   if (p.stop) return p.stop.phase === 'stopping' ? 'The car pulls over. Drive up close behind it, then stop' : 'The officer talks to the driver';
   const c = p.call;
   if (c && c.phase === 'go') { const d = distTo(c); return d < 14 ? 'Almost there. Slow down and stop close by' : `${d} steps to go. Follow the arrow`; }
-  if (c && c.phase === 'help') return c.id === 'ducks' ? 'Waddle, waddle! The cars wait' : c.id === 'kitten' ? 'Here, kitty kitty' : 'Helping with the flat tire';
+  if (c && c.phase === 'help') return c.id === 'ducks' ? 'Waddle, waddle! The cars wait' : c.id === 'kitten' ? 'Here, kitty kitty' : c.id === 'puppy' ? 'Good puppy! Let\'s find your family' : 'Helping with the flat tire';
+  if (p.auto && Math.abs(p.v) > 0.3) return p.call && p.call.phase === 'go' ? `Autopilot: driving itself to the call. ${distTo(p.call)} steps to go` : 'Autopilot: patrolling the main road at 35';
   if (S.on.siren) return 'Siren on: the cars nearby pull over to the right and stop';
   if (Math.abs(p.v) < 0.3) return atHome() ? 'Police car mode! Hold Go, and turn the wheel to steer. Tap Radio for a call' : 'Hold Go to drive. Tap Radio for a call';
   if (p.v < -0.3) return 'Backing up';
@@ -300,6 +380,7 @@ function runPolice(dt, sdt, live) {
   const vk = settled() ? want : want * ease(c01(S.tt / S.plan.T));
   p.k += (vk - p.k) * Math.min(1, dt * 2.2); if (p.k < 0.002 && !want) p.k = 0; if (p.k > 0.998 && want) p.k = 1;
   extras.g.visible = p.k > 0.002;
+  if (p.k > 0 || sunk) sinkRoadTrees(p.k);
   if (p.k > 0.002) {
     V.set.visible = true; V.set.scale.y = Math.max(0.001, sm(p.k)); moved = true;
     const gx = on() ? p.x : 0, gz = on() ? p.z : 0;
@@ -326,7 +407,7 @@ function runPolice(dt, sdt, live) {
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('pull', b => { b.hidden = !(p.radar && Math.round(p.radar.v * MPH) > LIMIT && !p.stop); });
-    set('call', b => { const t = p.call && p.call.phase !== 'done' ? 'Where\'s the call?' : p.calls ? 'Next radio call' : 'Radio call'; if (b.textContent !== t) b.textContent = t; });
+    set('call', b => { const t = p.call && p.call.phase !== 'done' ? 'Where\'s the call?' : 'Radio call'; if (b.textContent !== t) b.textContent = t; });
     set('phome', b => { b.hidden = atHome(); });
   }
 }
@@ -354,5 +435,5 @@ function policeView() {
   return { on: true, chase: true, yaw: p.yaw, theta: p.yaw + Math.PI - 0.12, phi: 1.2, zoom: 0.18 + 0.12 * c01(p.v / TOP), quick: hands ? 3 : 1.6 };
 }
 window.__police = { p, C, get traffic() { return traffic ? traffic.map(t => ({ mph: Math.round(t.v * MPH), want: t.want, x: t.car.position.x, z: t.car.position.z, pull: t.pull, warned: t.warned })) : []; }, get call() { return p.call ? { id: p.call.id, phase: p.call.phase, dist: distTo(p.call), t: p.call.t } : null; }, get stop() { return p.stop ? { phase: p.stop.phase, t: p.stop.t } : null; },
-  place: (x, z, yaw = 0) => { p.x = x; p.z = z - MZ; p.yaw = yaw; p.v = 0; }, aimAt: n => { const t = traffic[n], c = center(); p.yaw = Math.atan2(t.car.position.x - c.x, t.car.position.z - c.z); }, putCar: (n, d, dir) => { traffic[n].d = d; traffic[n].dir = dir; }, CALLS };
+  get auto() { return !!p.auto; }, place: (x, z, yaw = 0) => { p.x = x; p.z = z - MZ; p.yaw = yaw; p.v = 0; }, aimAt: n => { const t = traffic[n], c = center(); p.yaw = Math.atan2(t.car.position.x - c.x, t.car.position.z - c.z); }, putCar: (n, d, dir) => { traffic[n].d = d; traffic[n].dir = dir; }, CALLS };
 export { placePolice, policeAct, policeCaption, policePose, policeReset, policeView, runPolice };

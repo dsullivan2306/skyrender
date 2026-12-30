@@ -55,4 +55,8 @@ export const IDEAS = [
     when: '2026-12-30', what: "Up on floor 10, look into room 1002: a grown-up and two kids are fast asleep" },
   { words: "He can sleep on his bed",
     when: '2026-12-30', what: "In room 1004, tap Go to sleep: the driver sleeps in his bed" },
+  { words: "Jasper said he would like a autopilot",
+    when: '2026-12-30', what: "In the police car, tap Autopilot: it drives itself to the call, at the speed limit. Touch a pedal to take over" },
+  { words: "I\u2019m going to be able to choose the problem that I have to fix",
+    when: '2026-12-30', what: "Tap Radio call and choose the problem to fix: ducks, a kitten, a flat tire, or a lost puppy" },
 ];

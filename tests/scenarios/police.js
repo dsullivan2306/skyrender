@@ -1,8 +1,8 @@
 // Jasper's idea: a police car, "with police car action items and similar interactivity as the racecar, tank, etc. newer
 // ones in a way that is fun, engaging, and can teach." Changing into Car 7, driving with the real pedals and wheel,
 // lights and siren (the traffic pulls over), radar on the speeding car (42 in a 35: 7 too fast), pulling it over for a
-// friendly warning, the three radio calls (ducks crossing, a kitten up a tree, a flat tire) with the arrow and the steps
-// to go, back to the station, and another mode waiting for it.
+// friendly warning, choosing which problem to fix (ducks crossing, a kitten up a tree, a flat tire, a lost puppy), with the arrow and the
+// steps to go, the autopilot driving to a call and handing back when a pedal is touched, back to the station, and another mode waiting for it.
 export default async ({ page, step, shot, act, click }) => {
   const st = () => page.evaluate(() => { const P = window.__police; return { x: P.p.x, z: P.p.z, v: P.p.v, yaw: P.p.yaw, call: P.call, stop: P.stop, traffic: P.traffic, cap: document.querySelector('#step').textContent, btns: [...document.querySelectorAll('#acts button')].filter(b => !b.hidden).map(b => b.textContent) }; });
   const must = (ok, why, v) => { if (!ok) throw new Error(why + ' ' + JSON.stringify(v)); };
@@ -41,21 +41,33 @@ export default async ({ page, step, shot, act, click }) => {
   v = await until(q => q.stop && q.stop.t > 3, 'talking', 100, 2); must(v.cap.includes('just a warning') && v.cap.includes('7 too fast'), 'a friendly warning, with the math', v.cap); await shot('police-warning');
   v = await until(q => !q.stop, 'back in the car', 300); must(v.traffic[0].warned && v.traffic[0].want === 35, 'the driver slows down to 35', v.traffic[0]);
 
-  // the radio: three calls, each with the arrow and the steps to go
+  // the radio: Jasper's idea, "I'm going to be able to choose the problem that I have to fix". Dispatch lists the calls
+  // with how far away each one is, and he picks. Each call has the arrow and the steps to go.
   const calls = await page.evaluate(() => window.__police.CALLS.map(c => c.at));
-  for (const [n, id] of ['ducks', 'kitten', 'flat'].entries()) {
-    await act(n ? 'Next radio call' : 'Radio call'); await rest(); await step(4);
+  const choose = async label => { await act('Radio call'); await rest(); await step(2); const items = await page.$$eval('#callCard .call-pick', b => b.map(x => x.textContent)); must(items.length === 4 && items.every(t => /\d+ steps away/.test(t)), 'four problems to choose from, each with how far', items); if (label === 'ducks') await shot('police-choose'); await page.click(`#callCard [data-call="${label}"]`); await rest(); await step(4); };
+  const SPOT = { ducks: [2.6, -8.5], kitten: [3.2, -3], flat: [-2.6, -6], puppy: [3, -3] };
+  for (const [n, id] of ['ducks', 'kitten', 'flat', 'puppy'].entries()) {
+    await choose(id);
     v = await st(); must(v.call && v.call.id === id && v.call.phase === 'go' && v.cap.includes('Dispatch to Car 7'), 'a call from dispatch: ' + id, v);
     if (n === 0) { must(v.cap.includes('10-4'), '10-4', v.cap); await step(150); v = await st(); must(/\d+ steps to go/.test(v.cap), 'how many steps to go', v.cap); await shot('police-call'); }
-    await place(calls[n][0] + (id === 'flat' ? -2.6 : id === 'ducks' ? 2.6 : 3.2), calls[n][1] + (id === 'flat' ? -6 : id === 'ducks' ? -8.5 : -3), 0); await step(6);
+    await place(calls[n][0] + SPOT[id][0], calls[n][1] + SPOT[id][1], 0); await step(6);
     v = await until(q => q.call.phase === 'help', 'arrived: ' + id, 100, 2);
-    await step(id === 'ducks' ? 90 : 70); await shot('police-' + id);
+    await step(id === 'ducks' ? 90 : id === 'puppy' ? 140 : 70); await shot('police-' + id);
     v = await until(q => q.call.phase === 'done', 'helped: ' + id, 400);
-    must(v.cap.includes('next call') || v.cap.includes('Next') || v.cap.includes('Radio'), 'done, and what next', v.cap);
+    must(v.cap.includes('next call') || v.cap.includes('Radio'), 'done, and what next', v.cap);
     await step(60);
   }
+  // Jasper's idea: "Jasper said he would like a autopilot". From the station, it drives itself to the call
+  await step(60); await act('Back to the station'); await rest(); await step(20);
+  await act('Autopilot'); await rest(); await step(4); v = await st(); must(await page.evaluate(() => window.__police.auto) && v.cap.includes('Autopilot'), 'autopilot on', v.cap);
+  await choose('kitten');
+  await step(110); v = await st(); must(v.v > 3 && await page.evaluate(() => window.__police.auto), 'it drives itself', v); await shot('police-autopilot');
+  v = await until(q => q.call.phase === 'help', 'the autopilot drives all the way to the kitten', 1200, 10);
+  v = await until(q => q.call.phase === 'done', 'helped', 400);
+  await step(60); await act('Radio call'); await rest(); await step(2); await page.click('#callCard [data-call="flat"]'); await rest(); await step(80);
+  await hold('#policec [data-pedal="brake"]'); await step(6); await letGo(); v = await st(); must(!(await page.evaluate(() => window.__police.auto)) && v.cap.includes('Autopilot off'), 'touching a pedal takes over', v.cap);
   // back to the station
-  await step(60); await act('Back to the station'); await rest(); v = await until(q => Math.hypot(q.x, q.z) < 0.01 && !q.btns.includes('Back to the station'), 'home at the station', 60); await shot('police-home');
+  await step(60); await act('Back to the station'); await rest(); v = await until(q => Math.hypot(q.x, q.z) < 0.01 && !q.btns.includes('Back to the station'), 'home at the station', 60); await step(10); await shot('police-home');
 
   // another mode waits until it's home
   await place(16, -20, 0); await step(2); await click(1); await step(2); v = await st(); must(v.cap.includes('police station'), 'goes back to the station first', v.cap);
