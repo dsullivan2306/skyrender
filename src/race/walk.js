@@ -1,8 +1,13 @@
-// The stick for walking the race car's driver around inside Soubien Lake Hotel: push it the way you want to walk on the
+// The stick for walking someone around inside a building (the race car's driver in Soubien Lake Hotel, the officer in
+// Jasper Hospital): push it the way you want to walk on the
 // screen (up walks up the screen), and it springs back to the middle when you let go. The camera inside never turns,
 // so up is always up. Arrow keys work too. Page only, no 3D.
-function buildWalk(C) {
-  C.sx = 0; C.sy = 0;
+// There is only one stick, shared by everyone who walks; each world says whether it wants it shown.
+const WALKC = { sx: 0, sy: 0 };
+let made = null;
+function buildWalk() {
+  if (made) return made;
+  const C = WALKC;
   const root = document.createElement('div'); root.id = 'walkc'; root.hidden = true; root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'Walking');
   const left = document.createElement('div'), right = document.createElement('div'); left.className = 'heli-side'; right.className = 'heli-side'; root.append(left, right);
   const stick = document.createElement('div'), knob = document.createElement('div'); stick.className = 'stick'; knob.className = 'stick-knob';
@@ -27,7 +32,9 @@ function buildWalk(C) {
   const bar = document.querySelector('.bar');
   let stale = true, ticks = 0, reach = 44;
   addEventListener('resize', () => { stale = true; });
-  const draw = show => {
+  const want = {};
+  const draw = (mine, who = 'race') => {
+    want[who] = mine; let show = false; for (const k in want) show = show || want[k];
     if (root.hidden === show) { stale = true; root.hidden = !show; document.body.classList.toggle('in-heli', show); if (!show) { keys.clear(); C.sx = C.sy = 0; document.documentElement.style.setProperty('--dock', '0px'); } }
     if (!show) return;
     if (stale || ++ticks % 60 === 0) {
@@ -37,6 +44,7 @@ function buildWalk(C) {
     }
     knob.style.transform = `translate(calc(-50% + ${(C.sx * reach).toFixed(1)}px), calc(-50% + ${(-C.sy * reach).toFixed(1)}px))`;
   };
-  return { root, draw, readKeys };
+  made = { root, draw, readKeys, C };
+  return made;
 }
-export { buildWalk };
+export { WALKC, buildWalk };

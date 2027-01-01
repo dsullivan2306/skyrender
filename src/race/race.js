@@ -10,7 +10,7 @@ import { useValley } from '../heli/heli.js';
 import { LAKE, runValley } from '../heli/valley.js';
 import { DOOR, HOTEL, STOP, runHotel } from '../heli/hotel.js';
 import { drawInside, enterInside, insideCaption, insideGo, insideLabel, insideState, insideUse, leftInside, runInside } from './inside.js';
-import { buildWalk } from './walk.js';
+import { WALKC, buildWalk } from './walk.js';
 import { HALF, PIT, WALL, buildFriend, buildTrack } from './track.js';
 import { buildRaceControls } from './controls.js';
 
@@ -24,7 +24,7 @@ const C = { go: false, brake: false, held: false, steer: 0, touched: false };
 const MZ = 1.55, VMAX = 24, G = Math.PI * 2;
 const r = { x: 0, z: 0, yaw: 0, v: 0, i: 0, off: 0, st: 0, wheel: 0, surf: 'road', slide: 0, roll: 0, pitch: 0, k: 0, t: 0, auto: null, pit: null, crash: null, race: null, home: null, homeT: 0, tires: 'slick', rainK: 0, flapK: 0, draft: 0, squeal: 0, broke: 0, jack: 0, lap: 0, cheer: 0, yellow: 0, thumb: 0, seen: {} };
 let T = null, ui = null, puffs = null, drops = null, friends = null, sunk = null, debris = null, shards = null, V = null, walker = null, walkUI = null, amb = null, wife = null;
-const WC = { sx: 0, sy: 0 };          // the walking stick, inside the hotel
+const WC = WALKC;                     // the walking stick, inside the hotel (shared with the officer in the hospital)
 const on = () => S.plan.to === 9;
 const driving = () => on() && settled() && !S.parkState;
 const fadeEl = () => document.getElementById('cabFade');
@@ -43,7 +43,7 @@ function build() {
     // the driver, for climbing out at the hotel: the same white suit and maroon helmet as the driver in the car
     walker = makePerson({ shirt: 0xd8d5cb, pants: 0xd8d5cb, skin: 0xd9a47a, hair: 0x5a3a26 }); walker.scale.setScalar(1.35); walker.visible = false; scene.add(walker);
     const helm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0x7a2430, roughness: 0.3, metalness: 0.1 })); helm.castShadow = true; walker.add(helm); walker.userData.helm = helm;
-    walkUI = buildWalk(WC);
+    walkUI = buildWalk();
     amb = buildAmbulance(); T.set.add(amb.g); for (const m of amb.crew) T.set.add(m);
     wife = buildWife(); T.set.add(wife);
     const sg = new THREE.BoxGeometry(0.4, 0.05, 0.26); shards = []; for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.6 })); m.castShadow = true; m.visible = false; T.set.add(m); shards.push({ m, vx: 0, vy: 0, vz: 0, spin: 0 }); }

@@ -62,7 +62,7 @@ const ACTIONS = [
   [{ id: 'fire', label: 'Fire!', press: true }, { id: 'more', label: 'More targets' }, { id: 'smoke', label: 'Smoke', press: true }, { id: 'thatch', label: 'Open hatch' }, { id: 'trail', label: 'Up the trail', press: true }, { id: 'bridge', label: 'Plan a bridge', press: true }, { id: 'name', label: 'Name this place', press: true }, { id: 'lights', label: 'Lights' }, { id: 'thome', label: 'Back home', press: true }],
   [{ id: 'race', label: 'Race friends' }, { id: 'pit', label: 'Pit stop', press: true }, { id: 'eye', label: 'Ride along' }, { id: 'flap', label: 'Wing flap' }, { id: 'rain', label: 'Rain' }, { id: 'rhome', label: 'Back to start', press: true }, { id: 'amb', label: 'Send the ambulance', press: true }, { id: 'okd', label: 'Driver is OK', press: true }, { id: 'hotel', label: 'Drive to the hotel', press: true }, { id: 'hin', label: 'Go inside', press: true }, { id: 'huse', label: 'Use', press: true }],
   [{ id: 'slow', label: 'Slow motion' }, { id: 'jay', label: 'Call the blue jay', press: true }, { id: 'eyes', label: 'Bird eyes' }, { id: 'heart', label: 'Heartbeat', press: true }, { id: 'bhome', label: 'Back home', press: true }],
-  [{ id: 'plights', label: 'Lights' }, { id: 'siren', label: 'Siren' }, { id: 'radar', label: 'Radar', press: true }, { id: 'pull', label: 'Pull over', press: true }, { id: 'call', label: 'Radio call', press: true }, { id: 'auto', label: 'Autopilot' }, { id: 'phome', label: 'Back to the station', press: true }],
+  [{ id: 'plights', label: 'Lights' }, { id: 'siren', label: 'Siren' }, { id: 'radar', label: 'Radar', press: true }, { id: 'pull', label: 'Pull over', press: true }, { id: 'call', label: 'Radio call', press: true }, { id: 'auto', label: 'Autopilot' }, { id: 'phome', label: 'Back to the station', press: true }, { id: 'hosp', label: 'Go in the hospital', press: true }, { id: 'puse', label: 'Use', press: true }],
 ];
 
 const center = new THREE.Vector3();
@@ -505,7 +505,7 @@ function frame() {
     const jet = S.plan.to === 0 && !inCab ? 0.25 * Math.min(1, S.planeSpeed / 28 + air) : 0;
     const truckOn = S.plan.to === 4 && settled() && !S.on.wreck && !S.parkState, tractorOn = S.plan.to === 5 && settled() && !S.parkState;
     const raceOn = S.plan.to === 9 && settled() && !S.parkState && !S.raceIndoors, rv = S.raceSpeed, gearK = rv < 1 ? 0 : (rv % 5) / 5;   // a race car's engine climbs, then drops a little each time it changes gear
-    const policeOn = S.plan.to === 11 && settled() && !S.parkState, pv = Math.min(1, (S.policeSpeed || 0) / 14);   // a car engine, like the big rig's but lighter
+    const policeOn = S.plan.to === 11 && settled() && !S.parkState && !S.policeIndoors, pv = Math.min(1, (S.policeSpeed || 0) / 14);   // a car engine, like the big rig's but lighter
     const tankOn = S.plan.to === 8 && settled() && !S.parkState, tk = Math.min(1, S.tankSpeed / 5.5);   // a tank's big engine growls deeper as it works harder
     const rotor = inCab ? 0 : S.heliRpm;                   // a helicopter chops: each blade slaps the air as it comes by
     const spool = inCab ? cabEng : rotor > 0 ? rotor * 0.45 : S.plan.to === 0 ? Math.min(1, S.planeSpeed / 28 + air) : 0;
@@ -574,7 +574,7 @@ function frame() {
     target3.z + rr * Math.sin(ph) * Math.cos(theta));
   if (linked.heliRoom()) linked.heliView().keep(camera.position);          // inside the hospital, stay inside its walls
   camera.lookAt(linked.heliLook(target3)); linked.raceEye(camera); linked.birdGlint(camera);
-  if (linked.cab.active) { linked.updateCabin(dt); renderer.render(linked.cabinScene, linked.cabinCam); } else if (linked.heliInside()) linked.drawHeli(); else if (linked.heliRoom()) linked.drawRoom(); else if (linked.raceInside()) linked.drawRaceInside(); else if (dockOn()) drawDock(); else if (linked.marsView().on) { renderer.render(linked.marsView().scene, camera); linked.drawSnap(); } else { renderer.render(scene, camera); linked.drawMoonViews(); }
+  if (linked.cab.active) { linked.updateCabin(dt); renderer.render(linked.cabinScene, linked.cabinCam); } else if (linked.heliInside()) linked.drawHeli(); else if (linked.heliRoom()) linked.drawRoom(); else if (linked.raceInside()) linked.drawRaceInside(); else if (linked.policeInside()) linked.drawPoliceInside(); else if (dockOn()) drawDock(); else if (linked.marsView().on) { renderer.render(linked.marsView().scene, camera); linked.drawSnap(); } else { renderer.render(scene, camera); linked.drawMoonViews(); }
   requestAnimationFrame(frame);
 }
 // Start the toy: called by main.js once every module is built and linked.
