@@ -11,6 +11,7 @@ import { useValley } from '../heli/heli.js';
 import { EDGE, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
 import { buildRaceControls } from '../race/controls.js';
 import { hear } from './hear.js';
+import { booked } from '../learn/spell.js';
 
 // Jasper's idea: a police car, "with police car action items and similar interactivity as the racecar, tank, etc. newer
 // ones in a way that is fun, engaging, and can teach." Skyrender becomes Car 7 and patrols Jasper's Valley (the same
@@ -149,7 +150,7 @@ function pickCall() {
 }
 function sendTyped(input) {
   const h = hear(input.value); if (!h.said) { input.focus(); return; }
-  input.blur(); typed = h;
+  input.blur(); typed = h; h.said = booked(h.said);        // dispatch says it back the way books spell it (learn/spell.js)
   if (h.call) { closePick(); startCall(h.call, h.said); return; }
   if (h.place) { closePick(); startTyped(h, h.place); return; }
   // like a real dispatcher: and where is it?

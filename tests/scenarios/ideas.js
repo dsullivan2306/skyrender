@@ -1,7 +1,7 @@
 // Jasper's ideas: he types an idea or a change and taps Send to Dad. It leaves locked (his words never travel in the
 // open), the key on Dad's Mac unlocks it, it waits on the iPad and sends itself when there's no internet, it stays
 // after a reload, a day later it checks the inbox and sends again anything that got lost, and an idea that comes
-// true leaves the Sent list. Reads well in light and dark.
+// true leaves the Sent list, with the book spelling shown gently under his words when it differs. Reads well in light and dark.
 // The relay is faked here, so tests never send anything for real.
 import fs from 'fs';
 import os from 'os';
@@ -66,10 +66,15 @@ export default async ({ page, step, shot }) => {
   await page.evaluate(() => { const w = JSON.parse(localStorage.getItem('skyrender-ideas-waiting')); localStorage.setItem('skyrender-ideas-waiting', JSON.stringify(w.filter(x => x.id !== 'old-one'))); });
   await page.reload(); await page.waitForFunction(() => window.__raf); await page.click('#ideasBtn'); await step(2);
   // one comes true (this sample list is only for the test, never shown to Jasper)
-  await page.evaluate(() => window.__ideasTest([{ words: 'Make the train fly to the moon', when: '2026-11-15', what: 'Test line: the train flies to the Moon' }]));
+  await page.evaluate(() => window.__ideasTest([{ words: 'Make the train fly to the moon', when: '2026-11-15', what: 'Test line: the train flies to the Moon' }, { words: 'a kiten rides in the helicoptor', when: '2026-11-16', what: 'Test line: a kitten flies along' }]));
   await page.click('#ideasBtn'); await step(2);
-  s = await state(); must(s.sent.length === 1 && s.done === 1, 'the idea moved to came true', s);
+  s = await state(); must(s.sent.length === 1 && s.done === 2, 'the idea moved to came true', s);
+  // gentle spelling: his words stay as typed, and a quiet line shows them the way books spell them, only when they differ
+  const book = await page.evaluate(() => [...document.querySelectorAll('ol.ideas-list li')].map(li => { const b = li.querySelector('.ideas-book'); return b && { text: b.textContent, bold: [...b.querySelectorAll('b')].map(x => x.textContent), words: li.querySelector('.ideas-words').textContent }; }));
+  must(book[0] === null && book[1] && book[1].text === 'How books spell it: a kitten rides in the helicopter' && book[1].bold.join() === 'kitten,helicopter' && book[1].words === '"a kiten rides in the helicoptor"', 'his words kept, and the book spelling under them', book);
   await shot('ideas-3');
+  await page.evaluate(() => { const p = document.getElementById('ideas'); p.scrollTop = p.scrollHeight; }); await step(2); await shot('ideas-book');
+  await page.emulateMedia({ colorScheme: 'dark' }); await step(2); await shot('ideas-book-dark'); await page.emulateMedia({ colorScheme: 'light' }); await step(2);
   await page.getByRole('button', { name: 'Close', exact: true }).click(); await step(2);
   s = await state(); must(!s.open && s.focus === 'ideasBtn', 'closes back to the button', s);
   console.log('ideas checks passed');

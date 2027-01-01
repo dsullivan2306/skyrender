@@ -5,6 +5,7 @@
 import { IDEAS } from './list.js';
 import { sendIdea } from './send.js';
 import { addDadButton } from '../learn/dad.js';
+import { recast } from '../learn/spell.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const day = iso => { const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso); return isNaN(d) ? '' : MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); };
@@ -14,6 +15,15 @@ const INBOX = 'https://raw.githubusercontent.com/dsullivan2306/skyrender/idea-in
 const load = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: not remembered */ } };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+// Daniel's idea: gentle spelling. His words always stay exactly as he typed them; when a word is spelled differently in
+// books, a quiet line underneath shows it the book way, with those words in bold (learn/spell.js). Nothing is marked
+// wrong, nothing is counted, and nothing about it is kept.
+function bookLine(words) {
+  const r = recast(words); if (!r) return null;
+  const p = el('p', 'ideas-book', 'How books spell it: ');
+  for (const part of r.parts) p.append(part.fix ? el('b', null, part.t) : document.createTextNode(part.t));
+  return p;
+}
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 function buildIdeas(cameTrue = IDEAS) {
@@ -53,7 +63,9 @@ function buildIdeas(cameTrue = IDEAS) {
   const doneList = el('ol', 'ideas-list');
   for (const it of cameTrue) {
     const li = el('li');
-    li.append(el('p', 'ideas-words', '"' + it.words + '"'), el('p', 'ideas-what', it.what), el('p', 'ideas-when', 'Came true on ' + day(it.when)));
+    li.append(el('p', 'ideas-words', '"' + it.words + '"'));
+    const book = bookLine(it.words); if (book) li.append(book);
+    li.append(el('p', 'ideas-what', it.what), el('p', 'ideas-when', 'Came true on ' + day(it.when)));
     doneList.appendChild(li);
   }
   doneHead.textContent = cameTrue.length === 0 ? 'Your ideas that come true will show up here.' : cameTrue.length === 1 ? 'Your idea came true!' : 'Your ' + cameTrue.length + ' ideas came true!';
@@ -66,8 +78,9 @@ function buildIdeas(cameTrue = IDEAS) {
     sentList.textContent = ''; sentHead.hidden = !mine.length;
     mine.forEach((w, i) => {
       const li = el('li');
-      li.append(el('p', 'ideas-words', (w.kind === 'change' ? 'Change: ' : '') + '"' + w.words + '"'),
-        el('p', 'ideas-when', (w.sent ? 'Sent on ' : 'Waiting to send, saved on ') + day(w.when)));
+      li.append(el('p', 'ideas-words', (w.kind === 'change' ? 'Change: ' : '') + '"' + w.words + '"'));
+      const book = bookLine(w.words); if (book) li.append(book);
+      li.append(el('p', 'ideas-when', (w.sent ? 'Sent on ' : 'Waiting to send, saved on ') + day(w.when)));
       if (!w.sent) {                                 // not sent yet (no internet): he can take it back
         const rm = el('button', 'ideas-remove', 'Remove'); rm.type = 'button';
         rm.addEventListener('click', () => { mine.splice(i, 1); store(KEY, mine); draw(); note.textContent = 'Removed.'; });

@@ -142,6 +142,7 @@ body.in-dock #acts { visibility: hidden; } body.in-dock .util #park { visibility
 .ideas-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
 .ideas-list li { border-top: 1px solid var(--muted); padding-top: 12px; }
 .ideas-words { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.ideas-book { margin: 2px 0 0; font-size: .95rem; color: var(--muted); } .ideas-book b { color: var(--ink); font-weight: 700; }
 .ideas-what { margin: 4px 0 0; font-size: .95rem; }
 .ideas-when { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
 .ideas-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
