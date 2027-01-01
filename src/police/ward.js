@@ -12,14 +12,24 @@ import { sfx } from '../audio/audio.js';
 // times a minute; the knee kicks by itself because the message only goes to the spine and back; 6 feet is 72 inches);
 // an X-ray shows bones white because X-rays pass through skin but not bone (3 bones in each finger, 2 in the thumb, 27 in
 // a hand); newborn babies wear name bands and sleep about 16 hours a day; a cast holds a broken bone still while it
-// heals. Nobody here is badly hurt. Functions only; police.js builds it (with its own random numbers) the first time.
+// heals. Nobody here is badly hurt. Functions only; built the first time someone goes in, with its own random numbers.
+// The race car's driver comes here too, after Jasper sends the ambulance: the paramedics bring the driver in and tell the
+// nurse what happened (a real handoff), and the driver gets a name band on the wrist, the way patients do (visitors, like
+// the officer, get a sticker). The driver is 5 feet 6 inches: 60 inches and 6 more makes 66.
 const W = 10, D = 12, PZ = 7.5, WALK = 2.6, R = 0.32;
 const TALL = 1.24 * 1.35, FOOT = TALL / 6;             // the officer, cap and all, is 6 feet tall
 const ROOMS = [{ x: 7.5, name: 'CHECK-UP', c: '#5f7d3c', line: 0x7d9a4f }, { x: 2.5, name: 'X-RAY', c: '#7a2430', line: 0x9a2a36 }, { x: -2.5, name: 'BABIES', c: '#b5832a', line: 0xd9a53a }, { x: -7.5, name: 'RESTING', c: '#3f6d88', line: 0x4f86a6 }];
 const CHECK = ['heart', 'knee', 'tall', 'thanks'];
 let I = null;
-
+// its own number line: whoever builds it first (the police car or the race car), nothing else in the toy shifts
+let wseed = 0x3f8a86;
+const wrnd = () => { wseed = (wseed + 0x6D2B79F5) | 0; let x = Math.imul(wseed ^ (wseed >>> 15), 1 | wseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 function buildWard() {
+  if (I) return I;
+  const keep = Math.random; Math.random = wrnd;
+  try { return build(); } finally { Math.random = keep; }
+}
+function build() {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd3d6cf);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xe2dccf, 0.74), key = new THREE.DirectionalLight(0xfff6e6, 0.4);
   key.position.set(4, 14, -6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 40 }); key.shadow.bias = -0.001;
@@ -115,7 +125,16 @@ function buildWard() {
   // the officer: police blue, the cap with its badge, and a visitor sticker once checked in
   const me = person({ shirt: 0x23324a, pants: 0x23324a, skin: 0xc98e64, hair: 0x2d2a26, hat: true }); scene.add(me);
   const sticker = add(B(0.1, 0.07, 0.01), white, -0.08, 0.84, 0.106, me); sticker.visible = false;
-  I = { scene, cam, solids, targets, me, sticker, clerk, doctor, disc, hammer, marker, heart, fish, babies, nurse, patient, part, partTrim,
+  // the race car's driver: the white suit, the maroon helmet carried under one arm, and a name band once checked in
+  const driver = makePerson({ shirt: 0xd8d5cb, pants: 0xd8d5cb, skin: 0xd9a47a, hair: 0x5a3a26 }); driver.scale.setScalar(1.35); scene.add(driver);
+  driver.updateMatrixWorld(true); driver.scale.multiplyScalar(5.5 * FOOT / new THREE.Box3().setFromObject(driver).max.y);   // 5 feet 6 inches
+  add(new THREE.SphereGeometry(0.15, 16, 12), M(0x7a2430, 0.3, 0.1), 0.05, -0.5, 0.1, driver.userData.arms[1]);
+  const band = add(B(0.085, 0.045, 0.085), M(0xffffff, 0.5), 0, -0.36, 0, driver.userData.arms[0]); band.visible = false;
+  driver.visible = false;
+  // the two paramedics who brought the driver in; after check-in they wave and head back to the ambulance
+  const medics = [0, 1].map(n => { const p = person({ shirt: 0x2f4a6a, pants: 0x2f4a6a, skin: n ? 0x8c5a3c : 0xd9a47a, hair: n ? 0x1d1b19 : 0x6b4a2a }); p.visible = false; return p; });
+  const cop = me;
+  I = { scene, cam, solids, targets, me, cop, driver, band, medics, medT: null, who: 'officer', tall: TALL, sticker, clerk, doctor, disc, hammer, marker, heart, fish, babies, nurse, patient, part, partTrim,
     x: 0, z: 1.2, yaw: 0, step: 0, act: null, look: null, near: null, badge: false, check: 0, seen: {}, camAt: null };
   return I;
 }
@@ -139,11 +158,39 @@ function drawHand(x) {
   x.fillStyle = '#e8eef0'; x.font = '700 18px Karla, Arial, sans-serif'; x.fillText('R', 220, 30);    // X-ray films are marked R or L for right or left
 }
 
-function enterWard() {
+// who goes in: 'officer' (from the police car) or 'driver' (brought by the ambulance)
+const SPOT = [[2.5, 2.9], [3.3, 3.1]];
+function enterWard(who = 'officer') {
+  if (who !== I.who || who === 'driver') Object.assign(I, { badge: false, check: 0, seen: {} });     // each ambulance ride is a new check-in
+  I.who = who; I.me = who === 'driver' ? I.driver : I.cop; I.cop.visible = who !== 'driver'; I.driver.visible = who === 'driver';
+  I.tall = who === 'driver' ? 5.5 * FOOT : TALL;
+  I.medT = who === 'driver' ? 0 : null;
+  I.medics.forEach((m, k) => { m.visible = who === 'driver'; m.position.set(SPOT[k][0], 0, SPOT[k][1]); });
   Object.assign(I, { x: 0, z: 1.2, yaw: 0, act: null, look: null, camAt: null });
   I.me.position.set(0, 0, 1.2); I.near = nearest();
 }
-const blocked = (x, z) => I.solids.some(s => x > s.x0 - R && x < s.x1 + R && z > s.z0 - R && z < s.z1 + R);
+const blocked = (x, z) => I.solids.some(s => x > s.x0 - R && x < s.x1 + R && z > s.z0 - R && z < s.z1 + R) || I.medics.some(m => m.visible && Math.hypot(x - m.position.x, z - m.position.z) < 0.55);
+// the paramedics: waiting by the desk, then (after check-in) a wave goodbye and out through the front doors
+function runMedics(dt, time) {
+  if (I.medT === null) return;
+  if (I.badge) I.medT += dt;
+  I.medics.forEach((m, k) => {
+    if (!m.visible) return;
+    const t = I.medT, path = [SPOT[k], [0.3 + k * 0.6, 1.0], [0.3 + k * 0.6, -1.6]];
+    if (t < 1.6) {
+      m.rotation.y = Math.atan2(I.x - m.position.x, I.z - m.position.z); walkPose(m, 0, 0);
+      m.userData.arms[1].rotation.x = t > 0.2 ? -2.6 + Math.sin(time * 8 + k) * 0.3 : 0;
+      return;
+    }
+    let d = (t - 1.6 - k * 0.3) * 1.6; if (d < 0) { walkPose(m, 0, 0); return; }
+    for (let j = 1; j < path.length; j++) {
+      const a = path[j - 1], b = path[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d <= L || j === path.length - 1) { const u = Math.min(1, d / L); m.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); m.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]); if (u >= 1) m.visible = false; break; }
+      d -= L;
+    }
+    walkPose(m, time * 9 + k, 1);
+  });
+}
 function nearest() {
   let best = null, bd = 1e9;
   for (const t of I.targets) { const d = Math.hypot(t.x - I.x, t.z - I.z); if (d < t.r && d < bd) { bd = d; best = t; } }
@@ -188,7 +235,7 @@ function runWard(dt, C, say, time) {
   if (a && a.id === 'tall') {
     if (a.t < 1.2) { toward(dt, 9.2, 11.45); walking = true; } else if (a.t < 4.6) { I.x = 9.2; I.z = 11.45; } else { toward(dt, 7.6, 8.9, 4); walking = true; }
     face = a.t < 4.6 ? Math.PI : Math.atan2(7.6 - I.x, 8.9 - I.z); D0[1].rotation.x = a.t > 1.2 && a.t < 3.6 ? -2.4 : 0;
-    I.marker.position.y = a.t < 1.4 ? 2.4 : Math.max(TALL, 2.4 - (a.t - 1.4) * 1.2);      // down until it touches the top of the cap
+    I.marker.position.y = a.t < 1.4 ? 2.4 : Math.max(I.tall, 2.4 - (a.t - 1.4) * 1.2);      // down until it touches the top of the cap
     if (at(2.4)) sfx.click();
     if (a.t > 4.6) I.marker.position.y = 2.4;
     if (a.t > 5.6) { I.act = null; I.x = 7.6; I.z = 8.9; }
@@ -202,6 +249,7 @@ function runWard(dt, C, say, time) {
   I.nurse.rotation.z = Math.sin(time * 1.6) * 0.05;
   I.patient.userData.arms[1].rotation.x = I.near && I.near.id === 'rest' ? -2.6 + Math.sin(time * 8) * 0.3 : 0;
   I.clerk.rotation.y = Math.PI + (I.near && I.near.id === 'desk' ? 0.15 : 0);
+  runMedics(dt, time);
   // the wall across the middle fades while the officer is behind it
   const fade = I.z > PZ ? 0.18 : 1; I.part.opacity += (fade - I.part.opacity) * Math.min(1, dt * 6); I.partTrim.opacity = I.part.opacity;
   // the officer
@@ -212,7 +260,7 @@ function runWard(dt, C, say, time) {
   if (!(a && a.id === 'gel')) walkPose(m, I.step, walking ? 1 : 0);      // (rubbing hands with gel: the arms were set above)
   const L = m.userData.legs;
   if (sit) { L[0].rotation.x = -1.2 - 0.8 * kick; L[1].rotation.x = -1.2; }
-  I.sticker.visible = I.badge;
+  I.sticker.visible = I.badge && I.who === 'officer'; I.band.visible = I.badge && I.who === 'driver';
   I.near = a || I.look ? null : nearest();
 }
 // what the use button says right now (or null: nothing close by)
@@ -225,18 +273,23 @@ function wardUse(say) {
   const n = I.near; if (!n || I.act || I.look) return;
   const again = I.seen[n.id] = (I.seen[n.id] || 0) + 1;
   if (n.id === 'gel') { I.act = { id: 'gel', t: 0 }; sfx.spray(); say('Squish! Rub your hands until they\'re dry. Hand gel stops germs, so nobody brings a cold inside', 5); }
-  if (n.id === 'desk') { sfx.ding(); if (!I.badge) { I.badge = true; say('Hello, Officer! Here\'s a visitor sticker with your name on it. Everybody in a hospital wears a name, so the nurses know who\'s who', 6); } else say('Follow a colored line on the floor. Green goes to Check-up, red to X-ray, gold to the babies, and blue to Resting', 6); }
+  const drv = I.who === 'driver';
+  if (n.id === 'desk') {
+    sfx.ding();
+    if (!I.badge) { I.badge = true; say(drv ? 'The paramedics tell the nurse what happened, so the doctor knows. Here\'s a name band for your wrist. Every patient wears one, so everybody knows who\'s who' : 'Hello, Officer! Here\'s a visitor sticker with your name on it. Everybody in a hospital wears a name, so the nurses know who\'s who', 7); }
+    else say(drv ? 'The doctor is waiting to check you. Follow the green line on the floor to the check-up room' : 'Follow a colored line on the floor. Green goes to Check-up, red to X-ray, gold to the babies, and blue to Resting', 6);
+  }
   if (n.id === 'fish') say(again % 2 ? 'Watching fish helps people feel calm while they wait. How many fish can you count?' : 'Four fish! Two orange, one yellow and one red', 5);
   if (n.id === 'doctor') {
     const part = CHECK[I.check % CHECK.length]; I.check++;
     if (part === 'heart') { I.act = { id: 'heart', t: 0 }; say('Hop up on the table. The doctor listens with a stethoscope. Lub-dub, lub-dub! A grown-up\'s heart beats about 70 times a minute, even when they sleep', 7); }
     if (part === 'knee') { I.act = { id: 'knee', t: 0 }; say('Tap! The leg kicks all by itself. The message zips to the spine and right back, so fast the brain doesn\'t even get asked', 6); }
-    if (part === 'tall') { I.act = { id: 'tall', t: 0 }; say('Stand up straight! The officer is 6 feet tall. That\'s 72 inches, because every foot is 12 inches', 6); }
-    if (part === 'thanks') say('Thank you, doctor! All healthy. The doctor says: come back any time, Officer', 4);
+    if (part === 'tall') { I.act = { id: 'tall', t: 0 }; say(drv ? 'Stand up straight! The driver is 5 feet 6 inches tall. 5 feet is 60 inches, and 6 more makes 66 inches' : 'Stand up straight! The officer is 6 feet tall. That\'s 72 inches, because every foot is 12 inches', 6); }
+    if (part === 'thanks') say(drv ? 'Thank you, doctor! Checked from head to toe: heart, knees and all. Not a scratch. You can go back to racing!' : 'Thank you, doctor! All healthy. The doctor says: come back any time, Officer', 5);
   }
   if (n.id === 'xray') { I.look = { id: 'xray', t: 6 }; sfx.xray(); say(again % 2 ? 'An X-ray of a hand! X-rays go right through skin, but bones stop them, so bones show up white. Each finger has 3 bones, and the thumb has 2' : 'One hand has 27 bones. More than a quarter of all your bones are in your hands!', 6); }
   if (n.id === 'babies') { I.look = { id: 'babies', t: 6 }; if (again % 2) sfx.lullaby(); say(again % 2 ? 'The babies were born this week. Each one wears a tiny name band, so everybody knows whose baby is whose' : 'New babies sleep about 16 hours a day. They wake up every few hours to eat', 6); }
-  if (n.id === 'rest') say(again % 2 ? 'Hi, Officer! I broke my leg, so the doctor put on a cast. It holds the bone still while it grows back together' : 'Bones can fix themselves! In about six weeks the cast comes off', 6);
+  if (n.id === 'rest') say(again % 2 ? (drv ? 'Hi! Are you the race car driver? ' : 'Hi, Officer! ') + 'I broke my leg, so the doctor put on a cast. It holds the bone still while it grows back together' : 'Bones can fix themselves! In about six weeks the cast comes off', 6);
 }
 function wardCaption() {
   const a = I.act;
@@ -245,6 +298,7 @@ function wardCaption() {
   if (a && a.id === 'tall') return a.t < 1.2 ? 'Over to the height chart' : '6 feet tall!';
   if (I.look) return I.look.id === 'xray' ? 'The bones of a hand' : 'The babies, sleeping';
   if (I.z > PZ) { const r = ROOMS.reduce((b, q) => Math.abs(q.x - I.x) < Math.abs(b.x - I.x) ? q : b); return { 'CHECK-UP': 'The check-up room. Walk up to the doctor', 'X-RAY': 'The X-ray room', BABIES: 'The babies\' room. Shh!', RESTING: 'Someone is resting here' }[r.name]; }
+  if (I.who === 'driver') return I.badge ? 'Follow the green line to the doctor' : 'The paramedics bring the driver in. Walk to the front desk to check in';
   return I.badge ? 'Follow a colored line to a room' : 'Jasper Hospital! Walk to the front desk to check in';
 }
 // draw it: the camera hangs in front and above, and follows along without ever turning
@@ -260,6 +314,6 @@ function drawWard(renderer) {
   if (L) c.lookAt(...L.to); else c.lookAt(px, 0.6, I.z + 1.6);
   renderer.render(I.scene, c);
 }
-const wardState = () => I ? { x: I.x, z: I.z, near: I.near && I.near.id, act: I.act && I.act.id, look: I.look && I.look.id, badge: I.badge, check: I.check } : null;
+const wardState = () => I ? { x: I.x, z: I.z, near: I.near && I.near.id, act: I.act && I.act.id, look: I.look && I.look.id, badge: I.badge, check: I.check, who: I.who, medics: I.medics.filter(m => m.visible).length } : null;
 const wardGo = (x, z) => { I.x = x; I.z = z; I.near = nearest(); };
 export { buildWard, drawWard, enterWard, runWard, wardCaption, wardGo, wardLabel, wardState, wardUse };

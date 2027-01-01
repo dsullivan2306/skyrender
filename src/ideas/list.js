@@ -62,5 +62,5 @@ export const IDEAS = [
   { words: "I\u2019m going to tipe the problem",
     when: '2026-12-31', what: "Tap Radio call and type a problem of your own. Dispatch asks where, and the officer goes to help" },
   { words: "I\u2019m going to go in the hospital",
-    when: '2027-01-01', what: "Park the police car by Jasper Hospital and tap Go in the hospital. Walk around: get a check-up, see an X-ray and the babies" },
+    when: '2027-01-01', what: "Park the police car by Jasper Hospital and tap Go in the hospital, or send the ambulance after a race car crash. Walk around: get a check-up, see an X-ray and the babies" },
 ];

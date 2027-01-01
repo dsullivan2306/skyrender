@@ -1,7 +1,7 @@
 // Jasper's idea: "Jasper said he would like a new car and a new bird" (the car: a race car). Uses the real controls on
 // the screen: the Go and Brake pedals and the steering wheel. Checks that holding Go alone drives (it steers itself),
 // that too fast a bend slides wide into the gravel and a careful one doesn't, the pit stop (crew in, four wheels off
-// and on, rain tires in the rain), the driver's wife in the pit crew (tap to find her), racing friends (five lights, then go), the big wreck when he bumps a friend, deciding about the ambulance (both ways), the soft crash and the fix, and that other
+// and on, rain tires in the rain), the driver's wife in the pit crew (tap to find her), racing friends (five lights, then go), the big wreck when he bumps a friend, deciding about the ambulance (both ways), the driver inside Jasper Hospital, the soft crash and the fix, and that other
 // modes wait for it to come back to the start line.
 export default async ({ page, step, shot, act, click }) => {
   const cap = () => page.$eval('#step', e => e.textContent);
@@ -86,6 +86,22 @@ export default async ({ page, step, shot, act, click }) => {
   c = await cap(); must(c.includes('paramedics'), 'the paramedics hop out', c); await shot('race-ambulance');
   for (let i = 0; i < 300 && (await crashNow()).amb < 7.6; i += 5) await step(5);
   k = await crashNow(); must(k.out, 'the driver is out, being checked', k); c = await cap(); must(c.includes('finger'), 'wiggle your fingers', c); await shot('race-checkup');
+  // Jasper's idea, "I'm going to go in the hospital": the ambulance brings the driver inside Jasper Hospital, and he walks
+  // the driver around with the stick: a name band at the front desk (the paramedics tell the nurse what happened, then
+  // wave and head out), and the doctor's check-up, which measures the driver: 5 feet 6 inches is 66 inches
+  const W = () => page.evaluate(() => ({ w: window.__race.ward, btns: [...document.querySelectorAll('#acts button')].filter(b => !b.hidden).map(b => b.textContent), stick: !!document.querySelector('#walkc') && !document.querySelector('#walkc').hidden, busy: document.body.classList.contains('busy') }));
+  const untilW = async (ok, why, max = 600) => { for (let i = 0; i < max; i += 5) { const q = await W(); if (ok(q)) return q; await step(5); } throw new Error(why + ' ' + JSON.stringify(await W()) + ' ' + await cap()); };
+  let h = await untilW(q => q.w, 'in Jasper Hospital', 300); await step(12); h = await W(); c = await cap();
+  must(h.w.who === 'driver' && h.w.medics === 2 && h.stick && !h.busy && h.btns.includes('Back to the race') && !h.btns.includes('Race friends'), 'inside: the driver, the paramedics, the stick', h);
+  must(c.includes('paramedics') && c.includes('front desk'), 'says where to go', c); await shot('race-hosp-in');
+  await page.evaluate(() => window.__race.goWard(5.2, 2.3)); await step(4); h = await W(); must(h.btns.includes('Check in'), 'at the desk', h);
+  await act('Check in'); await rest(); await step(8); h = await W(); c = await cap(); must(h.w.badge && c.includes('name band'), 'a name band for the wrist', { h, c }); await shot('race-hosp-desk');
+  await untilW(q => q.w.medics === 0, 'the paramedics head back out', 200);
+  await page.evaluate(() => window.__race.goWard(7.5, 8.9)); await step(4);
+  for (const part of ['Listen to my heart', 'Tap my knee']) { await act(part); await rest(); await step(4); await untilW(q => !q.w.act, part + ' done', 300); await step(2); }
+  await act('How tall am I?'); await rest(); await step(60); c = await cap(); must(c.includes('66 inches'), '5 feet 6 inches is 66 inches', c); await shot('race-hosp-tall');
+  await untilW(q => !q.w.act, 'measured', 200); await step(2); await act('Say thank you'); await rest(); await step(2); c = await cap(); must(c.includes('head to toe'), 'checked from head to toe', c);
+  await act('Back to the race'); await rest();
   v = await until(q => q.pit, 'in the pits to be fixed', 400); v = await until(q => !q.pit, 'fixed', 200); must(v.broke === 0 && v.tires === 'slick', 'good as new', v);
 
   // another mode waits for it to get back to the start line

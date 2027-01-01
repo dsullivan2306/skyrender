@@ -11,6 +11,7 @@ import { LAKE, runValley } from '../heli/valley.js';
 import { DOOR, HOTEL, STOP, runHotel } from '../heli/hotel.js';
 import { drawInside, enterInside, insideCaption, insideGo, insideLabel, insideState, insideUse, leftInside, runInside } from './inside.js';
 import { WALKC, buildWalk } from './walk.js';
+import { buildWard, drawWard, enterWard, runWard, wardCaption, wardGo, wardLabel, wardState, wardUse } from '../police/ward.js';   // inside Jasper Hospital (pure functions, nothing built until it's used)
 import { HALF, PIT, WALL, buildFriend, buildTrack } from './track.js';
 import { buildRaceControls } from './controls.js';
 
@@ -187,14 +188,14 @@ function runCrash(dt) {
     f.arm.visible = c.t > 2.8; f.arm.rotation.z = -0.25 + Math.sin(r.t * 6) * 0.12;
     if (c.t > 2.4 && c.t - dt <= 2.4) sfx.cheer();
     decide(c, 3.6);
-    if (c.amb) runAmb(dt); else if (c.t > 9.5) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
+    if (c.amb) { if (c.amb.ward) runAmbWard(dt); else runAmb(dt); } else if (c.t > 9.5) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
     return;
   }
   if (c.phase === 'hit') {
     r.v *= 1 - Math.min(1, dt * 7); r.x -= Math.sin(r.yaw) * Math.max(0, 0.5 - c.t) * 5 * dt; r.z -= Math.cos(r.yaw) * Math.max(0, 0.5 - c.t) * 5 * dt; r.yaw += c.side * Math.max(0, 1 - c.t) * 1.4 * dt; r.broke = Math.min(1, r.broke + dt * 4);
     r.thumb = c.t > 1.4 && !c.out ? 1 : 0;
     decide(c, 2.2);
-    if (c.amb) runAmb(dt); else if (c.t > 4.6) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
+    if (c.amb) { if (c.amb.ward) runAmbWard(dt); else runAmb(dt); } else if (c.t > 4.6) { c.phase = 'fade'; c.t = 0; fadeEl().style.opacity = '1'; }
   } else if (c.phase === 'fade' && c.t > 0.5) {
     if (amb) { amb.g.visible = false; for (const m of amb.crew) m.visible = false; } if (walker) { walker.visible = false; helmOn(true); }
     if (c.f) { r.race = null; r.draft = 0; S.on.race = false; press('race', false); for (const f of friends) f.g.visible = false; for (const l of T.lights) l.emissiveIntensity = 0; clearWreck(); }
@@ -203,7 +204,10 @@ function runCrash(dt) {
 // Jasper's idea: "When there's a wreck, Jasper will get to decide if it's big enough to send an ambulance to the hospital
 // or not." After a crash the race waits for him: Send the ambulance, or Driver is OK. Real tracks keep ambulances waiting
 // at spots all around the lap, so one is always close; it drives in with its lights and siren, two paramedics check the
-// driver (wiggle your fingers, follow my finger), and all three ride to Jasper Hospital, where the doctor says all fine.
+// driver (wiggle your fingers, follow my finger), and all three ride to Jasper Hospital.
+// Jasper's idea, "I'm going to go in the hospital", for the driver too: at the hospital the paramedics bring the driver
+// in, and Jasper walks the driver around (police/ward.js, the same hospital the officer visits): a name band at the front
+// desk, then the doctor checks from head to toe. Back to the race leaves any time.
 // Even when the driver says OK, the track's doctor checks anyway: in real racing a doctor always checks after a big crash.
 // AMBULANCE is written backward on the front, so drivers ahead can read it the right way in their mirrors.
 function buildAmbulance() {
@@ -271,9 +275,16 @@ function runAmb(dt) {
     if (t > 10.6) walker.visible = false;
   }
   if (at(13.0)) fadeEl().style.opacity = '1';
-  if (at(13.6)) say('At Jasper Hospital, the doctor checks the driver from head to toe. All fine! Back to the race', 4);
-  if (t > 16.6) { c.phase = 'fade'; c.t = 0; }
+  if (at(13.6)) { quietly(buildWard); enterWard('driver'); a.ward = true; a.t = 13.6; fadeEl().style.opacity = '0'; say('Jasper Hospital! The paramedics bring the driver in. Walk with the stick to the front desk', 5); }
 }
+// inside the hospital: walking around, until Back to the race (a quick fade, then off to the pits to fix the car)
+function runAmbWard(dt) {
+  const c = r.crash, a = c.amb;
+  if (a.leave !== undefined) { a.leave += dt; if (a.leave > 0.5) { a.ward = false; c.phase = 'fade'; c.t = 0.45; } return; }
+  runWard(dt, walkUI.C, say, r.t);
+}
+const inWard = () => !!(on() && r.crash && r.crash.amb && r.crash.amb.ward);
+function leaveWard() { const a = r.crash.amb; if (a.leave === undefined) { a.leave = 0; fadeEl().style.opacity = '1'; } }
 function ambCaption(a) {
   const t = a.t;
   return t < 4 ? 'Lights and siren! The ambulance drives in' : t < 6.2 ? 'Two paramedics hop out' : t < 7.2 ? 'The driver climbs out. Gently does it' : t < 8.6 ? 'Wiggle your fingers. Follow my finger with your eyes. Good!' : t < 10.6 ? 'Into the ambulance, just to be sure' : t < 13.6 ? 'Off to Jasper Hospital, siren on' : 'At Jasper Hospital: all fine!';
@@ -480,8 +491,8 @@ function snapLake() {
   scene.updateMatrixWorld(); const was = renderer.getRenderTarget(); renderer.setRenderTarget(viewRT); renderer.render(scene, viewCam); renderer.setRenderTarget(was);
   viewT = r.t; viewDirty = false; if (!tp) return;
 }
-const raceInside = () => !!(r.trip && r.trip.phase === 'inside');
-function drawRaceInside() { if (viewDirty || r.t - viewT > 1.5) snapLake(); drawInside(renderer); }
+const raceInside = () => !!(r.trip && r.trip.phase === 'inside') || inWard();
+function drawRaceInside() { if (inWard()) { drawWard(renderer); return; } if (viewDirty || r.t - viewT > 1.5) snapLake(); drawInside(renderer); }
 
 // ---------- buttons ----------
 function goHome(why) { if (r.home) return; r.home = why; r.homeT = 0; fadeEl().style.opacity = '1'; }
@@ -493,6 +504,7 @@ function runHome(dt) {
 }
 function raceAct(id) {
   if (!driving() || r.home || S.pending !== null) return;
+  if (inWard()) { if (id === 'hin') leaveWard(); if (id === 'huse') wardUse(say); return; }
   if (id === 'race') { if (S.on.race) { if (r.crash || r.pit) { S.on.race = false; press('race', false); say('In a moment! The crew is busy', 2); } else startRace(); } else if (r.race) endRace(); }
   if (id === 'pit' && !r.pit && !r.crash) { if (r.auto === 'pit') { r.auto = null; say('Back out on the track', 1.8); } else if (Math.abs(r.x - PIT.off) < 1.2 && Math.abs(r.z) < 2) { r.v = 0; startPit(false); } else { r.auto = 'pit'; say('The team calls on the radio: box, box! That means come in to the pits', 3.4); sfx.quindar(); } }
   if (id === 'flap') { sfx.hydraulic(); say(S.on.flap ? 'The wing flap opens, so air slips through. Faster on the straights, but less grip in the bends' : 'The flap shuts. The air pushes the car down again, so the tires grip', 4); }
@@ -509,6 +521,7 @@ const atStart = () => Math.hypot(r.x, r.z) < 0.1 && Math.abs(wrapA(r.yaw)) < 0.0
 function raceCaption() {
   if (r.trip) return tripCaption();
   if (r.home) return r.home === 'grid' ? 'To the starting grid' : 'Back to the start line';
+  if (inWard()) return r.crash.amb.leave !== undefined ? 'Back to the race' : wardCaption();
   if (r.crash && r.crash.amb) return ambCaption(r.crash.amb);
   if (r.crash && r.crash.ask) return 'Is it a big wreck? You decide';
   if (r.crash && r.crash.f) { const t = r.crash.t; return t < 1.6 ? 'CRASH! A biiiig wreck!' : t < 3.4 ? 'Red flag! Every car stops, so the marshals can help' : t < 5.8 ? 'Thumbs up from both drivers: we\'re OK! A super strong shell and the halo kept them safe' : t < 8 ? 'Pieces broke off to soak up the bump. Strong ropes called tethers kept the wheels on' : 'Off to the pits to fix both cars'; }
@@ -560,7 +573,7 @@ function runRaceCar(dt, sdt, live) {
   if (!on()) r.v = 0;
   r.rainK += ((on() && S.on.rain ? 1 : 0) - r.rainK) * Math.min(1, dt * 1.5); r.flapK += ((on() && S.on.flap ? 1 : 0) - r.flapK) * Math.min(1, dt * 5);
   S.raceSpeed = on() ? Math.abs(r.v) : 0;
-  S.raceIndoors = !!(on() && r.trip && r.trip.out);      // the driver is out of the car: the engine is off
+  S.raceIndoors = !!(on() && ((r.trip && r.trip.out) || inWard()));      // the driver is out of the car: the engine is off
   S.raceAway = on() && settled() && !S.parkState && (!!r.home || !atStart() || !!r.pit || !!r.crash || !!r.race || !!r.trip);
   // the track rises up out of the grass
   const vk = settled() ? want : want * ease(c01(S.tt / S.plan.T));
@@ -590,9 +603,9 @@ function runRaceCar(dt, sdt, live) {
   if (puffs) runPuffs(dt);
   const show = playing && S.pending === null && !r.home && !r.crash && !r.pit && r.auto === null;
   ui.draw(show && !r.trip, { steer: r.st, back: r.v < 0.1 && r.surf !== 'road' });
-  const indoors = !!(r.trip && r.trip.phase === 'inside');
+  const indoors = !!(r.trip && r.trip.phase === 'inside') || inWard();
   if (walkUI) { if (indoors && playing) walkUI.readKeys(); walkUI.draw(indoors && playing && S.pending === null); }
-  const busy = on() && ((!!r.crash && !r.crash.ask) || !!r.pit); if (busy || r.wasBusy) { document.body.classList.toggle('busy', busy); r.wasBusy = busy; }
+  const busy = on() && ((!!r.crash && !r.crash.ask && !inWard()) || !!r.pit); if (busy || r.wasBusy) { document.body.classList.toggle('busy', busy); r.wasBusy = busy; }
   if (on()) {
     const set = (id, f) => { const b = document.querySelector(`#acts [data-id="${id}"]`); if (b) f(b); };
     set('race', b => { const t = S.on.race ? 'Stop racing' : 'Race friends'; if (b.textContent !== t) b.textContent = t; });
@@ -600,11 +613,12 @@ function runRaceCar(dt, sdt, live) {
     set('rhome', b => { b.hidden = atStart() || !!r.race || !!r.trip || !!r.crash; });
     const trip = r.trip, ph = trip ? trip.phase : null;
     const asking = !!(r.crash && r.crash.ask);      // while he decides about the ambulance, only those two buttons
-    for (const id of ['race', 'pit', 'eye', 'flap', 'rain']) set(id, b => { if (trip || asking) b.hidden = true; else if (id !== 'pit' && b.hidden) b.hidden = false; });
+    const ward = inWard();
+    for (const id of ['race', 'pit', 'eye', 'flap', 'rain']) set(id, b => { if (trip || asking || ward) b.hidden = true; else if (id !== 'pit' && b.hidden) b.hidden = false; });
     set('hotel', b => { const t = trip ? 'Back to the raceway' : 'Drive to the hotel'; if (b.textContent !== t) b.textContent = t; b.hidden = !!(r.race || r.crash || r.pit || r.home || r.auto || (trip && ph !== 'parked')); });
-    set('hin', b => { const t = ph === 'inside' ? 'Back to the race car' : 'Go inside'; if (b.textContent !== t) b.textContent = t; b.hidden = !(ph === 'parked' || ph === 'inside'); });
+    set('hin', b => { const t = ward ? 'Back to the race' : ph === 'inside' ? 'Back to the race car' : 'Go inside'; if (b.textContent !== t) b.textContent = t; b.hidden = !(ph === 'parked' || ph === 'inside' || ward); });
     for (const id of ['amb', 'okd']) set(id, b => { b.hidden = !(r.crash && r.crash.ask); });
-    set('huse', b => { const t = ph === 'inside' ? insideLabel() : null; b.hidden = !t; if (t && b.textContent !== t) b.textContent = t; });
+    set('huse', b => { const t = ward ? wardLabel() : ph === 'inside' ? insideLabel() : null; b.hidden = !t; if (t && b.textContent !== t) b.textContent = t; });
   }
 }
 // after the rig is posed: wheels steer and spin, the wing flap tips, the driver looks into the bend
@@ -656,5 +670,5 @@ function raceEye(camera) {
   _p.set(-r.st * 1.5, 0.35 + rig.bot.position.y, 9).applyMatrix4(flyerRef.matrixWorld); camera.lookAt(_p);
 }
 
-window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; }, found: () => r.found || 0, screenOf: who => { const p = who === 'wife' ? wife : T.crew[who]; const v = new THREE.Vector3(); p.getWorldPosition(v); v.y += 0.9; v.project(camera); const rc = stage.getBoundingClientRect(); return { x: rc.left + (v.x + 1) / 2 * rc.width, y: rc.top + (1 - v.y) / 2 * rc.height }; }, get crash() { return r.crash ? { phase: r.crash.phase, t: r.crash.t, ask: !!r.crash.ask, choice: r.crash.choice || null, amb: r.crash.amb ? r.crash.amb.t : null, out: !!r.crash.out } : null; }, get trip() { return r.trip ? { phase: r.trip.phase, t: r.trip.t, out: r.trip.out } : null; }, get inside() { return insideState(); }, go: (x, z, f) => insideGo(x, z, f), walk: WC };
+window.__race = { r, C, get track() { return T; }, get friends() { return friends ? friends.map(f => ({ p: f.p, off: f.off, v: f.v, on: f.g.visible, wreck: !!f.wreck, arm: f.arm.visible })) : []; }, get taps() { return r.taps || 0; }, get shards() { return shards ? shards.filter(d => d.m.visible).length : 0; }, get flag() { return T ? T.flagM.color.getHexString() : null; }, place: (i, off = 0, v = 0) => { toStart(i, off); r.v = v; }, found: () => r.found || 0, screenOf: who => { const p = who === 'wife' ? wife : T.crew[who]; const v = new THREE.Vector3(); p.getWorldPosition(v); v.y += 0.9; v.project(camera); const rc = stage.getBoundingClientRect(); return { x: rc.left + (v.x + 1) / 2 * rc.width, y: rc.top + (1 - v.y) / 2 * rc.height }; }, get crash() { return r.crash ? { phase: r.crash.phase, t: r.crash.t, ask: !!r.crash.ask, choice: r.crash.choice || null, amb: r.crash.amb ? r.crash.amb.t : null, out: !!r.crash.out } : null; }, get trip() { return r.trip ? { phase: r.trip.phase, t: r.trip.t, out: r.trip.out } : null; }, get inside() { return insideState(); }, go: (x, z, f) => insideGo(x, z, f), walk: WC, get ward() { return inWard() ? wardState() : null; }, goWard: (x, z) => wardGo(x, z) };
 export { buildAmbulance, drawRaceInside, placeRace, raceTap, raceAct, raceCaption, raceEye, raceInside, racePose, raceReset, raceView, runRaceCar };
