@@ -59,4 +59,6 @@ export const IDEAS = [
     when: '2026-12-30', what: "In the police car, tap Autopilot: it drives itself to the call, at the speed limit. Touch a pedal to take over" },
   { words: "I\u2019m going to be able to choose the problem that I have to fix",
     when: '2026-12-30', what: "Tap Radio call and choose the problem to fix: ducks, a kitten, a flat tire, or a lost puppy" },
+  { words: "I\u2019m going to tipe the problem",
+    when: '2026-12-31', what: "Tap Radio call and type a problem of your own. Dispatch asks where, and the officer goes to help" },
 ];

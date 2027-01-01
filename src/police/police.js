@@ -10,6 +10,7 @@ import { makePerson, signTex, walkPose } from '../people/people.js';
 import { useValley } from '../heli/heli.js';
 import { EDGE, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
 import { buildRaceControls } from '../race/controls.js';
+import { hear } from './hear.js';
 
 // Jasper's idea: a police car, "with police car action items and similar interactivity as the racecar, tank, etc. newer
 // ones in a way that is fun, engaging, and can teach." Skyrender becomes Car 7 and patrols Jasper's Valley (the same
@@ -113,20 +114,76 @@ const CALLS = [
 // Jasper's idea: "I'm going to be able to choose the problem that I have to fix". Radio call opens dispatch's list of
 // calls, each with how far away it is, and he picks the one to take.
 const PICK = { ducks: 'Ducks want to cross the road', kitten: 'A kitten is stuck up a tree', flat: 'A car has a flat tire', puppy: 'A lost puppy needs its family' };
-let card = null;
+// Jasper's change: "I'm going to tipe the problem". Under the list he can type a problem of his own. Dispatch listens the
+// way a real call taker does, for two things: what the problem is, and where (hear.js). A problem that sounds like one
+// of the four goes to that call. Anything else is a new call: if he didn't say where, dispatch asks, with the places
+// of the valley to pick from. What he types stays on the page: it's never kept or sent anywhere.
+const PLACES = {
+  road: { at: [19.5, 14], name: 'On the main road', where: 'on the main road' },
+  lake: { at: [36, -26], name: 'By the lake', where: 'by the lake' },
+  hospital: { at: [-8, 48], name: 'By the hospital', where: 'by the hospital' },
+  hotel: { at: [21, -55], name: 'At the hotel', where: 'at the hotel' },
+  mountain: { at: [39, 27], name: 'At the mountain', where: 'at the bottom of the mountain' },
+};
+let card = null, typed = null;
 function pickCall() {
   if (!card) {
     card = document.createElement('div'); card.id = 'callCard'; card.hidden = true; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Choose a call');
-    card.innerHTML = '<p class="ideas-title">Dispatch to Car 7</p><p class="bc-q">Which problem will you fix?</p><div class="call-list"></div><div class="ideas-actions place-acts"><button type="button" class="bc-no">Not now</button></div>';
+    card.innerHTML = '<p class="ideas-title">Dispatch to Car 7</p><p class="bc-q"></p><div class="call-list"></div><div class="call-type"><input class="ideas-text call-text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="Type a problem" placeholder="Or type a problem"><button type="button" class="call-send">Send</button></div><div class="ideas-actions place-acts"><button type="button" class="bc-no">Not now</button></div>';
     document.body.append(card);
-    card.querySelector('.bc-no').addEventListener('click', () => { card.hidden = true; });
-    card.addEventListener('click', e => { const b = e.target.closest('[data-call]'); if (!b) return; card.hidden = true; startCall(b.dataset.call); });
+    const input = card.querySelector('.call-text');
+    card.querySelector('.bc-no').addEventListener('click', closePick);
+    card.querySelector('.call-send').addEventListener('click', () => sendTyped(input));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendTyped(input); } if (e.key === 'Escape') closePick(); e.stopPropagation(); });
+    card.addEventListener('click', e => {
+      const b = e.target.closest('[data-call], [data-place]'); if (!b) return;
+      closePick();
+      if (b.dataset.call) startCall(b.dataset.call); else startTyped(typed, b.dataset.place);
+    });
   }
+  typed = null; card.querySelector('.call-text').value = ''; card.querySelector('.call-type').hidden = false;
+  card.querySelector('.bc-q').textContent = 'Which problem will you fix?';
   const list = card.querySelector('.call-list'); list.textContent = '';
   for (const c of CALLS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.call = c.id; b.className = 'call-pick'; b.textContent = `${PICK[c.id]}: ${distTo(c)} steps away`; list.append(b); }
   card.hidden = false; sfx.quindar();
 }
-const closePick = () => { if (card) card.hidden = true; };
+function sendTyped(input) {
+  const h = hear(input.value); if (!h.said) { input.focus(); return; }
+  input.blur(); typed = h;
+  if (h.call) { closePick(); startCall(h.call, h.said); return; }
+  if (h.place) { closePick(); startTyped(h, h.place); return; }
+  // like a real dispatcher: and where is it?
+  card.querySelector('.bc-q').textContent = `"${h.said}". Where is it?`; card.querySelector('.call-type').hidden = true;
+  const list = card.querySelector('.call-list'); list.textContent = '';
+  for (const [id, pl] of Object.entries(PLACES)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.place = id; b.className = 'call-pick'; b.textContent = `${pl.name}: ${distTo(pl)} steps away`; list.append(b); }
+  sfx.click();
+}
+const closePick = () => { if (card) { card.hidden = true; card.querySelector('.call-text').blur(); } };
+// what the officer does, by the kind of problem; nobody is ever in trouble or hurt for long
+const HELP = {
+  fire: 'The officer radios the fire department. Here come the firefighters to put it out. Everyone stays back, safe',
+  hurt: 'The officer radios for an ambulance, and the paramedics take good care of them. They will be OK',
+  stuck: 'Push together: one, two, three... unstuck!',
+  took: 'The officer talks with the one who took it. They give it back and say sorry',
+  crash: 'Nobody is hurt. The officer puts out cones and helps move the cars off the road',
+  noise: 'The officer asks them to please be a little quieter. Ahh, nice and quiet',
+  lost: 'They look together, high and low... there it is! Found it!',
+  help: 'The officer thinks it through and helps fix it, one step at a time',
+};
+// the person who called, waiting and waving; built the first time, with its own numbers so no other picture changes
+let cseed = 0x5c4117;
+const crnd = () => { cseed = (cseed + 0x6D2B79F5) | 0; let x = Math.imul(cseed ^ (cseed >>> 15), 1 | cseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+function caller() {
+  if (!extras.caller) { const keep = Math.random; Math.random = crnd; try { const c = makePerson({ shirt: 0x5d8a43, pants: 0x4a4038, skin: 0xb07a52, hair: 0x2d2a26 }); c.visible = false; extras.g.add(c); extras.caller = c; } finally { Math.random = keep; } }
+  return extras.caller;
+}
+function startTyped(h, where) {
+  const pl = PLACES[where] || PLACES.road; p.calls++;
+  p.call = { id: 'typed', at: pl.at, said: h.said, kind: h.kind || 'help', t: 0, phase: 'go' };
+  sfx.quindar(); say(`Dispatch heard: "${h.said}", ${pl.where}. The officer answers: 10-4, on the way!`, 7);
+  extras.ducks.visible = extras.flat.visible = extras.pup.visible = extras.boy.visible = false; for (const k of extras.cones) k.visible = false;
+  const c = caller(); c.visible = true; c.position.set(pl.at[0], hillAt(pl.at[0], pl.at[1]), pl.at[1]);
+}
 function placeCalls() {
   const { ducks, tree, flat, pup, boy } = extras;
   pup.position.set(CALLS[3].at[0] - 1.5, 0, CALLS[3].at[1] + 1.5); boy.position.set(CALLS[3].at[0] - 9, 0, CALLS[3].at[1] + 9);
@@ -134,9 +191,10 @@ function placeCalls() {
   flat.position.set(CALLS[2].at[0], 0, CALLS[2].at[1]); flat.rotation.y = Math.PI;
   ducks.position.set(12.2, 0, CALLS[0].at[1]);
 }
-function startCall(id) {
+function startCall(id, said) {
   const c = CALLS.find(k => k.id === id) || CALLS[p.calls % CALLS.length]; p.calls++;
-  p.call = { ...c, t: 0, phase: 'go' }; sfx.quindar(); say(c.say, 7);
+  p.call = { ...c, t: 0, phase: 'go' }; sfx.quindar(); say(said ? `Dispatch heard: "${said}". ${c.say}` : c.say, 7);
+  if (extras.caller) extras.caller.visible = false;
   const { ducks, flat, cones, kitten, hazard } = extras;
   ducks.visible = c.id === 'ducks'; ducks.position.x = 12.2; ducks.children.forEach((d, i) => { d.position.set(0, 0, -i * 0.7); d.rotation.y = Math.PI / 2; });
   kitten.position.set(1.0, 2.75, 0); kitten.visible = true;
@@ -152,6 +210,7 @@ function runCall(dt) {
   if (c.phase === 'go' && here && !p.stop) { c.phase = 'help'; c.t = 0; sfx.latch(); }
   const { ducks, kitten, girl, flat, cones, hazard } = extras;
   if (c.id === 'flat') hazard.emissiveIntensity = c.phase !== 'done' && Math.floor(p.t * 2.5) % 2 ? 1.6 : 0.05;
+  if (c.id === 'typed') waveCaller(c);
   if (c.phase !== 'help') return;
   if (c.id === 'ducks') {
     // the cars stop (runTraffic watches for this), and the ducks waddle across in a line
@@ -177,6 +236,12 @@ function runCall(dt) {
     if (c.t > 5.0) { const u = c01((c.t - 5.0) / 2.2); boy.position.set(CALLS[3].at[0] - 9 + 7 * u, 0, CALLS[3].at[1] + 9 - 7 * u); boy.rotation.y = Math.PI * 0.75; walkPose(boy, p.t * 10, u < 1 ? 1 : 0); if (u >= 1) boy.userData.arms[0].rotation.x = boy.userData.arms[1].rotation.x = -1.2; }
     if (c.t > 9) { pup.visible = false; boy.visible = false; done('The puppy is home with its family. Tap Radio call for another problem'); }
   }
+  if (c.id === 'typed') {
+    const who = extras.caller; copOut(c.t, { x: who.position.x + Math.sin(who.rotation.y) * 1.3, z: who.position.z + Math.cos(who.rotation.y) * 1.3 });
+    if (at(2.6)) say(`The officer listens and writes it in a notebook: "${c.said}"`, 5);
+    if (at(5.2)) { say(HELP[c.kind] || HELP.help, 6); if (c.kind === 'crash') cones.forEach((k, i) => { k.visible = true; k.position.set(who.position.x + 2 + i * 1.2, 0, who.position.z + 2 + i * 1.2); }); }
+    if (c.t > 10) done('Problem fixed! Thank you, officer! Tap Radio call for another problem');
+  }
   if (c.id === 'flat') {
     copOut(c.t, { x: flat.position.x - 1.8, z: flat.position.z + 3.4 });
     if (at(2.6)) { cones.forEach((k, i) => { k.visible = true; k.position.set(flat.position.x - 0.3 + i * 0.6, 0, flat.position.z + 5.5 + i * 1.6); }); sfx.click(); say('Cones go out behind the car, so other drivers know to go around. Its blinking lights mean: I\'m stopped, be careful', 6); }
@@ -184,6 +249,14 @@ function runCall(dt) {
     if (at(4.5)) say('The officer helps put on the spare tire. Ka-chunk!', 3);
     if (c.t > 8.5) done('Fixed! The car drives off safely. Tap Radio for the next call');
   }
+}
+// the caller waves the car over, turns to talk with the officer, and cheers when it's fixed
+function waveCaller(c) {
+  const who = extras.caller; if (!who || !who.visible) return;
+  const car = center(); who.rotation.y = Math.atan2(car.x - who.position.x, car.z - who.position.z);
+  const [l, r] = who.userData.arms, fixed = c.phase === 'done' && c.t < 14, talk = c.phase === 'help' || c.phase === 'done';
+  r.rotation.x = fixed ? -2.7 + Math.sin(p.t * 8) * 0.25 : talk ? -0.3 : -2.6 + Math.sin(p.t * 9) * 0.45;
+  l.rotation.x = fixed ? -2.7 - Math.sin(p.t * 8) * 0.25 : 0;
 }
 function done(line) { p.call.phase = 'done'; say(line, 5); sfx.ding(); extras.flat.visible = false; for (const k of extras.cones) k.visible = false; if (p.cop) p.cop.back = true; }
 // the officer gets out, walks over, and later comes back and gets in
@@ -342,7 +415,7 @@ function reset() {
   Object.assign(C, { go: false, brake: false, held: false, steer: 0, touched: false });
   S.on.plights = S.on.siren = S.on.auto = false;
   if (cop) cop.visible = false; if (arrow) arrow.visible = false;
-  if (extras) { extras.pup.visible = false; extras.boy.visible = false; extras.ducks.visible = false; extras.flat.visible = false; for (const k of extras.cones) k.visible = false; extras.kitten.visible = true; }
+  if (extras) { extras.pup.visible = false; extras.boy.visible = false; extras.ducks.visible = false; extras.flat.visible = false; for (const k of extras.cones) k.visible = false; extras.kitten.visible = true; if (extras.caller) extras.caller.visible = false; }
   if (traffic) traffic.forEach((t, n) => { t.want = t.mph; t.warned = false; t.pull = 0; t.stopped = false; });
 }
 function policeReset() { reset(); }
@@ -353,7 +426,7 @@ function policeCaption() {
   if (p.stop) return p.stop.phase === 'stopping' ? 'The car pulls over. Drive up close behind it, then stop' : 'The officer talks to the driver';
   const c = p.call;
   if (c && c.phase === 'go') { const d = distTo(c); return d < 14 ? 'Almost there. Slow down and stop close by' : `${d} steps to go. Follow the arrow`; }
-  if (c && c.phase === 'help') return c.id === 'ducks' ? 'Waddle, waddle! The cars wait' : c.id === 'kitten' ? 'Here, kitty kitty' : c.id === 'puppy' ? 'Good puppy! Let\'s find your family' : 'Helping with the flat tire';
+  if (c && c.phase === 'help') return c.id === 'ducks' ? 'Waddle, waddle! The cars wait' : c.id === 'kitten' ? 'Here, kitty kitty' : c.id === 'puppy' ? 'Good puppy! Let\'s find your family' : c.id === 'typed' ? 'The officer: how can I help?' : 'Helping with the flat tire';
   if (p.auto && Math.abs(p.v) > 0.3) return p.call && p.call.phase === 'go' ? `Autopilot: driving itself to the call. ${distTo(p.call)} steps to go` : 'Autopilot: patrolling the main road at 35';
   if (S.on.siren) return 'Siren on: the cars nearby pull over to the right and stop';
   if (Math.abs(p.v) < 0.3) return atHome() ? 'Police car mode! Hold Go, and turn the wheel to steer. Tap Radio for a call' : 'Hold Go to drive. Tap Radio for a call';
@@ -434,6 +507,6 @@ function policeView() {
   const hands = C.go || C.brake || C.held;
   return { on: true, chase: true, yaw: p.yaw, theta: p.yaw + Math.PI - 0.12, phi: 1.2, zoom: 0.18 + 0.12 * c01(p.v / TOP), quick: hands ? 3 : 1.6 };
 }
-window.__police = { p, C, get traffic() { return traffic ? traffic.map(t => ({ mph: Math.round(t.v * MPH), want: t.want, x: t.car.position.x, z: t.car.position.z, pull: t.pull, warned: t.warned })) : []; }, get call() { return p.call ? { id: p.call.id, phase: p.call.phase, dist: distTo(p.call), t: p.call.t } : null; }, get stop() { return p.stop ? { phase: p.stop.phase, t: p.stop.t } : null; },
-  get auto() { return !!p.auto; }, place: (x, z, yaw = 0) => { p.x = x; p.z = z - MZ; p.yaw = yaw; p.v = 0; }, aimAt: n => { const t = traffic[n], c = center(); p.yaw = Math.atan2(t.car.position.x - c.x, t.car.position.z - c.z); }, putCar: (n, d, dir) => { traffic[n].d = d; traffic[n].dir = dir; }, CALLS };
+window.__police = { p, C, get traffic() { return traffic ? traffic.map(t => ({ mph: Math.round(t.v * MPH), want: t.want, x: t.car.position.x, z: t.car.position.z, pull: t.pull, warned: t.warned })) : []; }, get call() { return p.call ? { id: p.call.id, phase: p.call.phase, kind: p.call.kind, at: p.call.at, dist: distTo(p.call), t: p.call.t } : null; }, get stop() { return p.stop ? { phase: p.stop.phase, t: p.stop.t } : null; },
+  get auto() { return !!p.auto; }, place: (x, z, yaw = 0) => { p.x = x; p.z = z - MZ; p.yaw = yaw; p.v = 0; }, aimAt: n => { const t = traffic[n], c = center(); p.yaw = Math.atan2(t.car.position.x - c.x, t.car.position.z - c.z); }, putCar: (n, d, dir) => { traffic[n].d = d; traffic[n].dir = dir; }, CALLS, PLACES, hear, free: (x, z) => blocked(x, z) };
 export { placePolice, policeAct, policeCaption, policePose, policeReset, policeView, runPolice };

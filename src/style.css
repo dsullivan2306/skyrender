@@ -78,6 +78,7 @@ body.in-cabin .side, body.in-cabin .controls { display: none; }
   background: var(--bg); border: 1.5px solid var(--ink); border-radius: 18px; padding: 20px 22px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
 #placeDlg[hidden], #bridgeCard[hidden], #callCard[hidden] { display: none; }
 .call-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; } .call-pick { text-align: left; }
+.call-type { display: flex; gap: 8px; align-items: center; margin: 0 0 4px; } .call-type[hidden] { display: none; } .call-type .call-text { flex: 1; min-width: 0; margin: 0; }
 #bridgeCard { max-height: calc(100vh - 48px); overflow-y: auto; }
 .bc-q { margin: 0 0 10px; }
 .bc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }

@@ -2,7 +2,7 @@
 // ones in a way that is fun, engaging, and can teach." Changing into Car 7, driving with the real pedals and wheel,
 // lights and siren (the traffic pulls over), radar on the speeding car (42 in a 35: 7 too fast), pulling it over for a
 // friendly warning, choosing which problem to fix (ducks crossing, a kitten up a tree, a flat tire, a lost puppy), with the arrow and the
-// steps to go, the autopilot driving to a call and handing back when a pedal is touched, back to the station, and another mode waiting for it.
+// steps to go, typing a problem of his own (what and where), the autopilot driving to a call and handing back when a pedal is touched, back to the station, and another mode waiting for it.
 export default async ({ page, step, shot, act, click }) => {
   const st = () => page.evaluate(() => { const P = window.__police; return { x: P.p.x, z: P.p.z, v: P.p.v, yaw: P.p.yaw, call: P.call, stop: P.stop, traffic: P.traffic, cap: document.querySelector('#step').textContent, btns: [...document.querySelectorAll('#acts button')].filter(b => !b.hidden).map(b => b.textContent) }; });
   const must = (ok, why, v) => { if (!ok) throw new Error(why + ' ' + JSON.stringify(v)); };
@@ -57,6 +57,32 @@ export default async ({ page, step, shot, act, click }) => {
     must(v.cap.includes('next call') || v.cap.includes('Radio'), 'done, and what next', v.cap);
     await step(60);
   }
+  // Jasper's change: "I'm going to tipe the problem". Dispatch reads it for what and where, even spelled the way it
+  // sounds; one that sounds like a known call goes to that call, a new one asks where (if he didn't say), and the
+  // officer goes, listens, writes it down and helps. First the reader, then every place a new call can go is drivable.
+  const heard = await page.evaluate(() => ['a kiten is stuk in a tree', 'I like the lake', 'the hotle is on fier', 'Im tired', 'two tires are flat', 'a bad guy took my bike'].map(t => window.__police.hear(t)));
+  must(heard[0].call === 'kitten' && heard[1].call === null && heard[1].place === 'lake' && heard[2].place === 'hotel' && heard[2].kind === 'fire' && !heard[3].call && heard[4].call === 'flat' && !heard[4].kind && heard[5].kind === 'took', 'dispatch understands what he types', heard);
+  const spots = await page.evaluate(() => Object.entries(window.__police.PLACES).map(([id, pl]) => [id, window.__police.free(pl.at[0], pl.at[1])]));
+  must(spots.every(([, b]) => b === null), 'every place a typed call can go is open ground', spots);
+  const typeIt = async words => { await act('Radio call'); await rest(); await step(2); await page.fill('#callCard .call-text', words); await page.click('#callCard .call-send'); await rest(); await step(4); };
+  await typeIt('a kiten is stuk');
+  v = await st(); must(v.call && v.call.id === 'kitten' && v.cap.includes('Dispatch heard: "a kiten is stuk"'), 'a typed problem that sounds like a known call goes to that call', v);
+  await place(calls[1][0] + SPOT.kitten[0], calls[1][1] + SPOT.kitten[1], 0); await step(6);
+  await until(q => q.call.phase === 'help', 'arrived at the typed kitten call', 100, 2); await until(q => q.call.phase === 'done', 'helped the kitten again', 400); await step(60);
+  await typeIt('my frend fell off his bike');
+  const where = await page.evaluate(() => ({ q: document.querySelector('#callCard .bc-q').textContent, items: [...document.querySelectorAll('#callCard .call-pick')].map(b => b.textContent), open: !document.querySelector('#callCard').hidden }));
+  must(where.open && where.q.includes('Where is it?') && where.items.length === 5 && where.items.every(t => /\d+ steps away/.test(t)), 'no place in it, so dispatch asks where', where);
+  await shot('police-where');
+  await page.click('#callCard [data-place="hotel"]'); await rest(); await step(4);
+  v = await st(); must(v.call && v.call.id === 'typed' && v.call.kind === 'hurt' && v.cap.includes('Dispatch heard: "my frend fell off his bike", at the hotel'), 'a new call of his own, at the hotel', v);
+  const hotelAt = await page.evaluate(() => window.__police.PLACES.hotel.at);
+  await place(hotelAt[0] + 3, hotelAt[1] + 5, Math.PI / 2); await step(6);
+  await until(q => q.call.phase === 'help', 'arrived at his call', 100, 2);
+  await step(60); v = await st(); must(v.cap.includes('notebook') && v.cap.includes('my frend fell off his bike'), 'the officer listens and writes it down', v.cap);
+  await step(60); v = await st(); must(v.cap.includes('ambulance'), 'help that fits the problem', v.cap); await shot('police-typed');
+  v = await until(q => q.call.phase === 'done', 'his problem fixed', 400); must(v.cap.includes('Problem fixed'), 'fixed', v.cap);
+  await step(40); await typeIt('fire at the lake');
+  v = await st(); must(v.call.id === 'typed' && v.call.kind === 'fire' && v.call.at[0] === 36 && v.cap.includes('by the lake'), 'he said where, so it goes straight there', v);
   // Jasper's idea: "Jasper said he would like a autopilot". From the station, it drives itself to the call
   await step(60); await act('Back to the station'); await rest(); await step(20);
   await act('Autopilot'); await rest(); await step(4); v = await st(); must(await page.evaluate(() => window.__police.auto) && v.cap.includes('Autopilot'), 'autopilot on', v.cap);
