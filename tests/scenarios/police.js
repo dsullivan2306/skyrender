@@ -80,9 +80,23 @@ export default async ({ page, step, shot, act, click }) => {
   await until(q => q.call.phase === 'help', 'arrived at his call', 100, 2);
   await step(60); v = await st(); must(v.cap.includes('notebook') && v.cap.includes('my friend fell off his bike'), 'the officer listens and writes it down', v.cap);
   await step(60); v = await st(); must(v.cap.includes('ambulance'), 'help that fits the problem', v.cap); await shot('police-typed');
-  v = await until(q => q.call.phase === 'done', 'his problem fixed', 400); must(v.cap.includes('Problem fixed'), 'fixed', v.cap);
-  await step(40); await typeIt('fire at the lake');
+  // Jasper noticed that the ambulance was said to come and then didn't: now it drives out from Jasper Hospital, the
+  // paramedics help, and it drives back and parks where it started. The fire truck comes from the fire station.
+  const help = () => page.evaluate(() => ({ h: window.__police.help, parked: window.__police.parked }));
+  const untilH = async (ok, why, max = 1400, by = 10) => { for (let i = 0; i < max; i += by) { const h = await help(); if (ok(h)) return h; await step(by); } throw new Error(why + ' ' + JSON.stringify(await help())); };
+  let h = await untilH(q => q.h && q.h.phase === 'come', 'the ambulance sets off', 100, 5); must(h.h.kind === 'amb' && !h.parked[0], 'it\'s the ambulance, leaving the hospital', h);
+  const left0 = h.h.left; await step(40); h = await help(); must(h.h.left < left0 - 10, 'it drives closer', { left0, h });
+  v = await st(); must(/Here comes the ambulance! \d+ steps to go/.test(v.cap) || v.cap.includes('ambulance'), 'the steps it still has to go', v.cap);
+  await untilH(q => q.h && q.h.phase === 'work', 'the ambulance arrives'); await step(70); await shot('police-ambulance');
+  v = await until(q => q.call.phase === 'done', 'his problem fixed', 400); must(v.cap.includes('All better') && v.cap.includes('ambulance'), 'fixed, and the ambulance heads back', v.cap);
+  h = await untilH(q => !q.h && q.parked[0], 'the ambulance parks back at the hospital');
+  await step(20); await typeIt('fire at the lake');
   v = await st(); must(v.call.id === 'typed' && v.call.kind === 'fire' && v.call.at[0] === 36 && v.cap.includes('by the lake'), 'he said where, so it goes straight there', v);
+  await place(36 + 3, -26 + 5, Math.PI); await step(6); await until(q => q.call.phase === 'help', 'arrived at the fire call', 100, 2);
+  h = await untilH(q => q.h && q.h.phase === 'come', 'the fire truck sets off', 200, 5); must(h.h.kind === 'truck' && !h.parked[1], 'it\'s the fire truck, leaving the fire station', h);
+  await untilH(q => q.h && q.h.phase === 'work', 'the fire truck arrives'); await step(80); await shot('police-firetruck');
+  v = await until(q => q.call.phase === 'done', 'the fire is out', 400); must(v.cap.includes('Fire out'), 'fire out, and the truck heads back', v.cap);
+  await untilH(q => !q.h && q.parked[1], 'the fire truck parks back at the station');
   // Jasper's idea: "Jasper said he would like a autopilot". From the station, it drives itself to the call
   await step(60); await act('Back to the station'); await rest(); await step(20);
   await act('Autopilot'); await rest(); await step(4); v = await st(); must(await page.evaluate(() => window.__police.auto) && v.cap.includes('Autopilot'), 'autopilot on', v.cap);

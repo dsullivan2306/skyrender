@@ -10,6 +10,7 @@ import { makePerson, signTex, walkPose } from '../people/people.js';
 import { useValley } from '../heli/heli.js';
 import { EDGE, groundAt, hillAt, runValley, stillTrees } from '../heli/valley.js';
 import { buildRaceControls } from '../race/controls.js';
+import { buildAmbulance } from '../race/race.js';
 import { hear } from './hear.js';
 import { booked } from '../learn/spell.js';
 
@@ -95,6 +96,7 @@ function build() {
     arrow = new THREE.Group(); scene.add(arrow); arrow.visible = false;
     const am = M(0x7a2430, 0.5, { emissive: 0x7a2430, emissiveIntensity: 0.3 });
     add(new THREE.ConeGeometry(0.4, 0.9, 12).rotateX(Math.PI / 2), am, 0, 0, 0.75, arrow); add(B(0.22, 0.12, 1.0), am, 0, 0, 0, arrow);
+    own(() => buildHelp(g, M, B, add));
   });
   placeCalls();
 }
@@ -162,8 +164,8 @@ function sendTyped(input) {
 const closePick = () => { if (card) { card.hidden = true; card.querySelector('.call-text').blur(); } };
 // what the officer does, by the kind of problem; nobody is ever in trouble or hurt for long
 const HELP = {
-  fire: 'The officer radios the fire department. Here come the firefighters to put it out. Everyone stays back, safe',
-  hurt: 'The officer radios for an ambulance, and the paramedics take good care of them. They will be OK',
+  fire: 'The officer radios the fire department: the fire truck is on the way! Everyone stays back, safe',
+  hurt: 'The officer radios for an ambulance. It\'s on the way from Jasper Hospital!',
   stuck: 'Push together: one, two, three... unstuck!',
   took: 'The officer talks with the one who took it. They give it back and say sorry',
   crash: 'Nobody is hurt. The officer puts out cones and helps move the cars off the road',
@@ -174,8 +176,9 @@ const HELP = {
 // the person who called, waiting and waving; built the first time, with its own numbers so no other picture changes
 let cseed = 0x5c4117;
 const crnd = () => { cseed = (cseed + 0x6D2B79F5) | 0; let x = Math.imul(cseed ^ (cseed >>> 15), 1 | cseed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+function own(fn) { const keep = Math.random; Math.random = crnd; try { return fn(); } finally { Math.random = keep; } }
 function caller() {
-  if (!extras.caller) { const keep = Math.random; Math.random = crnd; try { const c = makePerson({ shirt: 0x5d8a43, pants: 0x4a4038, skin: 0xb07a52, hair: 0x2d2a26 }); c.visible = false; extras.g.add(c); extras.caller = c; } finally { Math.random = keep; } }
+  if (!extras.caller) own(() => { const c = makePerson({ shirt: 0x5d8a43, pants: 0x4a4038, skin: 0xb07a52, hair: 0x2d2a26 }); c.visible = false; extras.g.add(c); extras.caller = c; });
   return extras.caller;
 }
 function startTyped(h, where) {
@@ -184,6 +187,7 @@ function startTyped(h, where) {
   sfx.quindar(); say(`Dispatch heard: "${h.said}", ${pl.where}. The officer answers: 10-4, on the way!`, 7);
   extras.ducks.visible = extras.flat.visible = extras.pup.visible = extras.boy.visible = false; for (const k of extras.cones) k.visible = false;
   const c = caller(); c.visible = true; c.position.set(pl.at[0], hillAt(pl.at[0], pl.at[1]), pl.at[1]);
+  const f = helpers.blaze; f.visible = p.call.kind === 'fire'; f.scale.setScalar(1); f.position.set(pl.at[0] + 3.2, hillAt(pl.at[0] + 3.2, pl.at[1] - 2.4), pl.at[1] - 2.4);
 }
 function placeCalls() {
   const { ducks, tree, flat, pup, boy } = extras;
@@ -211,7 +215,7 @@ function runCall(dt) {
   if (c.phase === 'go' && here && !p.stop) { c.phase = 'help'; c.t = 0; sfx.latch(); }
   const { ducks, kitten, girl, flat, cones, hazard } = extras;
   if (c.id === 'flat') hazard.emissiveIntensity = c.phase !== 'done' && Math.floor(p.t * 2.5) % 2 ? 1.6 : 0.05;
-  if (c.id === 'typed') waveCaller(c);
+  if (c.id === 'typed') { waveCaller(c); if (helpers && helpers.blaze.visible) helpers.flames.forEach((fl, i) => { fl.scale.y = 0.8 + Math.sin(p.t * 17 + i * 2) * 0.2; }); }
   if (c.phase !== 'help') return;
   if (c.id === 'ducks') {
     // the cars stop (runTraffic watches for this), and the ducks waddle across in a line
@@ -240,8 +244,9 @@ function runCall(dt) {
   if (c.id === 'typed') {
     const who = extras.caller; copOut(c.t, { x: who.position.x + Math.sin(who.rotation.y) * 1.3, z: who.position.z + Math.cos(who.rotation.y) * 1.3 });
     if (at(2.6)) say(`The officer listens and writes it in a notebook: "${c.said}"`, 5);
-    if (at(5.2)) { say(HELP[c.kind] || HELP.help, 6); if (c.kind === 'crash') cones.forEach((k, i) => { k.visible = true; k.position.set(who.position.x + 2 + i * 1.2, 0, who.position.z + 2 + i * 1.2); }); }
-    if (c.t > 10) done('Problem fixed! Thank you, officer! Tap Radio call for another problem');
+    const sends = c.kind === 'hurt' || c.kind === 'fire';
+    if (at(5.2)) { say(HELP[c.kind] || HELP.help, 6); if (c.kind === 'crash') cones.forEach((k, i) => { k.visible = true; k.position.set(who.position.x + 2 + i * 1.2, 0, who.position.z + 2 + i * 1.2); }); if (sends) sendHelp(c); }
+    if (!sends && c.t > 10) done('Problem fixed! Thank you, officer! Tap Radio call for another problem');
   }
   if (c.id === 'flat') {
     copOut(c.t, { x: flat.position.x - 1.8, z: flat.position.z + 3.4 });
@@ -250,6 +255,108 @@ function runCall(dt) {
     if (at(4.5)) say('The officer helps put on the spare tire. Ka-chunk!', 3);
     if (c.t > 8.5) done('Fixed! The car drives off safely. Tap Radio for the next call');
   }
+}
+// ---------- help that comes: the ambulance and the fire truck ----------
+// Jasper noticed that dispatch said an ambulance would come, and then it didn't. Now it really comes: the ambulance
+// waits by Jasper Hospital's front doors and the fire truck at the fire station next to the police station, and when
+// the officer radios for one it drives out along the valley's roads, lights flashing and siren on, parks on the far side
+// of the caller, and its crew gets out to help. Then it drives back and parks where it started. The steps it still has
+// to go are in the caption, like the police car's own.
+const FIRE = { x: -17, z: -13, w: 10, d: 8 };            // the fire station
+const PARK = { amb: { x: 11, z: 51, yaw: Math.PI }, truck: { x: -10, z: -13, yaw: Math.PI / 2 } };
+let helpers = null;
+function buildHelp(g, M, B, add) {
+  // the fire station: a wide garage door for the truck, the name over it, and a little tower where hoses hang to dry
+  const fs = new THREE.Group(); fs.position.set(FIRE.x, 0, FIRE.z); g.add(fs);
+  add(B(FIRE.w, 4.2, FIRE.d), M(0xa8503e, 0.95), 0, 2.1, 0, fs); add(B(FIRE.w + 0.4, 0.4, FIRE.d + 0.4), M(0x4a4038, 0.8), 0, 4.3, 0, fs);
+  add(B(0.1, 3.1, 4.2), M(0xe9e4d8, 0.6), FIRE.w / 2 + 0.02, 1.55, 0, fs);
+  for (let k = 0; k < 5; k++) add(B(0.12, 0.06, 4.2), M(0xbdb6a6, 0.6), FIRE.w / 2 + 0.06, 0.4 + k * 0.6, 0, fs);
+  const fsg = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.8), M(0xffffff, 0.8, { map: signTex('FIRE STATION', '#7a2430', '#f3efe6', 768, 96, 64) })); fsg.position.set(FIRE.w / 2 + 0.06, 3.55, 0); fsg.rotation.y = Math.PI / 2; fs.add(fsg);
+  add(B(2, 7.5, 2), M(0xa8503e, 0.95), -FIRE.w / 2 + 1.2, 3.75, -FIRE.d / 2 + 1.2, fs);
+  // the fire truck: a red cab and body, a ladder on top, hose and a light bar, FIRE on its sides
+  const truck = new THREE.Group(); g.add(truck); const red = M(0xb3312b, 0.5), white = M(0xf3f1ea), dark = M(0x22262a, 0.8), chrome = M(0xc9ccce, 0.3, { metalness: 0.6 });
+  add(B(2.2, 2.0, 1.9), red, 0, 1.4, 2.4, truck); add(B(2.0, 0.7, 0.06), M(0x3d5568, 0.2), 0, 1.85, 3.36, truck);
+  add(B(2.2, 1.5, 4.4), red, 0, 1.15, -0.8, truck); add(B(2.22, 0.18, 6.3), white, 0, 1.0, 0.15, truck); add(B(2.3, 0.2, 0.3), chrome, 0, 0.55, 3.4, truck);
+  for (const x of [-0.55, 0.55]) add(B(0.08, 0.08, 5.2), chrome, x, 2.05, -0.4, truck);
+  for (let k = 0; k < 11; k++) add(B(1.1, 0.05, 0.06), chrome, 0, 2.05, -2.9 + k * 0.5, truck);
+  add(new THREE.CylinderGeometry(0.45, 0.45, 0.9, 14).rotateZ(Math.PI / 2), M(0xd8b04a, 0.5), 0, 1.5, -2.6, truck);
+  for (const [x, z] of [[1.05, 2.3], [-1.05, 2.3], [1.05, -1.6], [-1.05, -1.6], [1.05, -2.6], [-1.05, -2.6]]) add(new THREE.CylinderGeometry(0.45, 0.45, 0.32, 16).rotateZ(Math.PI / 2), dark, x, 0.45, z, truck);
+  const tl = [M(0xb3312b, 0.4, { emissive: 0xff2a1a, emissiveIntensity: 0 }), M(0xf3f1ea, 0.4, { emissive: 0xffffff, emissiveIntensity: 0 })];
+  for (const [k, x] of [[0, -0.6], [1, 0], [0, 0.6]]) add(B(0.5, 0.16, 0.3), tl[k], x, 2.5, 2.9, truck);
+  for (const sd of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), M(0xffffff, 0.8, { map: signTex('FIRE', '#b3312b', '#f3efe6', 256, 96, 64) })); w.position.set(sd * 1.115, 1.55, -0.8); w.rotation.y = sd * Math.PI / 2; truck.add(w); }
+  truck.scale.setScalar(1.1);
+  const firefighters = [0, 1].map(n => { const f = makePerson({ shirt: 0xc9a23a, pants: 0x3a3630, skin: n ? 0x8c5a3c : 0xd9a47a, hair: 0x2d2a26 }); f.scale.setScalar(1.35); f.visible = false; g.add(f); return f; });
+  // the ambulance from the race track, and its paramedics
+  const a = buildAmbulance(); g.add(a.g); a.g.visible = true; for (const m of a.crew) g.add(m);
+  // a small fire, for a fire call, and the water from the hose
+  const blaze = new THREE.Group(); g.add(blaze); blaze.visible = false; const fireBox = new THREE.Group(); blaze.add(fireBox); fireBox.scale.setScalar(1.8);
+  for (let k = 0; k < 5; k++) { const a2 = k * 1.26; add(B(0.9, 0.14, 0.14), M(0x5a4636, 1), Math.cos(a2) * 0.2, 0.1, Math.sin(a2) * 0.2, fireBox).rotation.y = a2; }
+  const flames = [[0, 1.1, 0.5, 0xff8a2a], [0.22, 0.8, 0.32, 0xffc24a], [-0.2, 0.75, 0.3, 0xffc24a]].map(([x, h, r, c]) => add(new THREE.ConeGeometry(r, h, 10), M(c, 0.6, { emissive: c, emissiveIntensity: 0.9 }), x, h / 2 + 0.15, 0, fireBox));
+  const water = Array.from({ length: 24 }, () => { const d = add(new THREE.SphereGeometry(0.2, 8, 6), M(0x6fa8d8, 0.3, { transparent: true, opacity: 0.85 }), 0, 0, 0, g); d.visible = false; return d; });
+  const steam = Array.from({ length: 6 }, () => { const d = add(new THREE.SphereGeometry(0.35, 8, 6), M(0xf3f1ea, 1, { transparent: true, opacity: 0.6 }), 0, 0, 0, g); d.visible = false; return d; });
+  helpers = { amb: { g: a.g, lights: a.lights, crew: a.crew, park: PARK.amb, name: 'ambulance' }, truck: { g: truck, lights: tl, crew: firefighters, park: PARK.truck, name: 'fire truck' }, blaze, flames, water, steam };
+  parkHelpers();
+}
+function setAt(o, x, z, yaw) { o.position.set(x, hillAt(x, z), z); o.rotation.y = yaw; }
+function parkHelpers() {
+  if (!helpers) return;
+  for (const k of ['amb', 'truck']) { const h = helpers[k]; setAt(h.g, h.park.x, h.park.z, h.park.yaw); for (const m of h.lights) m.emissiveIntensity = 0; for (const c of h.crew) c.visible = false; }
+  helpers.blaze.visible = false; for (const d of helpers.water) d.visible = false; for (const d of helpers.steam) d.visible = false;
+}
+// out to the road, along it, and off it to the stop
+function roadPath(from, to) {
+  const a = nearRoad(from.x, from.z).d, b = nearRoad(to.x, to.z).d, dir = b >= a ? 1 : -1, pts = [{ x: from.x, z: from.z }];
+  for (let d = a; dir > 0 ? d < b : d > b; d += dir * 2) pts.push(onRoute(d, dir, 1.1));
+  pts.push(onRoute(b, dir, 1.1), { x: to.x, z: to.z });
+  const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  return { pts, L, len: L[L.length - 1] };
+}
+function alongPath(P, s) {
+  s = Math.max(0, Math.min(P.len, s)); let i = 1; while (i < P.L.length - 1 && P.L[i] < s) i++;
+  const a = P.pts[i - 1], b = P.pts[i], u = (s - P.L[i - 1]) / Math.max(1e-6, P.L[i] - P.L[i - 1]);
+  return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+}
+function sendHelp(c) {
+  const who = extras.caller.position, car = center(), kind = c.kind === 'fire' ? 'truck' : 'amb', h = helpers[kind];
+  let ux = who.x - car.x, uz = who.z - car.z; const n = Math.hypot(ux, uz) || 1; ux /= n; uz /= n;      // park on the far side of the caller
+  const stop = c.kind === 'fire' ? { x: who.x + ux * 4 - uz * 3, z: who.z + uz * 4 + ux * 3 } : { x: who.x + ux * 4.5, z: who.z + uz * 4.5 };
+  p.help = { kind, h, P: roadPath(h.park, stop), s: 0, yaw: h.park.yaw, phase: 'come', t: 0 };
+  sfx.siren();
+}
+const SPEED = 12;
+function runHelp(dt) {
+  const H = p.help; if (!H || !helpers) return;
+  const { h, P } = H, c = p.call; H.t += dt;
+  const flash = Math.floor(p.t * 5) % 2; h.lights[0].emissiveIntensity = H.phase !== 'home' ? (flash ? 2 : 0.1) : 0; h.lights[1].emissiveIntensity = H.phase !== 'home' ? (flash ? 0.1 : 2) : 0;
+  const drive = dir => { const left = dir > 0 ? P.len - H.s : H.s; H.s += dir * dt * Math.min(SPEED, 2 + left * 0.9); const q = alongPath(P, H.s); H.yaw += wrapA((dir > 0 ? q.yaw : q.yaw + Math.PI) - H.yaw) * Math.min(1, dt * 6); setAt(h.g, q.x, q.z, H.yaw); return left; };
+  const walk = (m, from, to, u, face) => { m.visible = true; m.position.set(from.x + (to.x - from.x) * u, hillAt(to.x, to.z), from.z + (to.z - from.z) * u); m.rotation.y = face; walkPose(m, p.t * 9, u > 0 && u < 1 ? 1 : 0); };
+  if (H.phase === 'come') { if (drive(1) < 0.15) { H.phase = 'work'; H.t = 0; sfx.latch(); say(H.kind === 'amb' ? 'The ambulance is here! Out come the paramedics' : 'The fire truck is here! Out come the firefighters with the hose', 4); } return; }
+  const who = extras.caller.position, back = { x: h.g.position.x - Math.sin(H.yaw) * 2.6, z: h.g.position.z - Math.cos(H.yaw) * 2.6 };
+  if (H.phase === 'work') {
+    const t = H.t, goOut = c01((t - 0.5) / 1.6), goBack = c01((t - 7.4) / 1.6);
+    h.crew.forEach((m, i) => {
+      const spot = H.kind === 'amb' ? { x: who.x + (i ? 0.9 : -0.9) + Math.sin(H.yaw) * 0.9, z: who.z + Math.cos(H.yaw) * 0.9 } : { x: back.x + (i ? 1.2 : -1.2) * Math.cos(H.yaw), z: back.z - (i ? 1.2 : -1.2) * Math.sin(H.yaw) };
+      const f = helpers.blaze.position, face = H.kind === 'amb' ? Math.atan2(who.x - spot.x, who.z - spot.z) : Math.atan2(f.x - spot.x, f.z - spot.z);
+      if (t < 7.4) walk(m, back, spot, goOut, goOut < 1 ? Math.atan2(spot.x - back.x, spot.z - back.z) : face); else walk(m, spot, back, goBack, Math.atan2(back.x - spot.x, back.z - spot.z));
+      if (H.kind === 'truck' && goOut >= 1 && t < 7.4) m.userData.arms[1].rotation.x = -1.4;
+      if (t > 9.2) m.visible = false;
+    });
+    if (H.kind === 'amb') {
+      if (t > 2.2 && t - dt <= 2.2) say('The paramedics check: arms, legs, all OK. A bandage on the scrape, and a sticker. They will be OK!', 5);
+    } else {
+      // the water arcs from the hose onto the fire, the flames get smaller, and steam rises
+      const f = helpers.blaze, spraying = t > 2.2 && t < 6.8, from = h.crew[0].position, to = f.position;
+      helpers.water.forEach((d, k) => { d.visible = spraying; if (!spraying) return; const u = ((k / 24) + p.t * 1.6) % 1; d.position.set(from.x + (to.x - from.x) * u, 1.3 + Math.sin(u * Math.PI) * 1.6 - 0.9 * u, from.z + (to.z - from.z) * u); });
+      if (t > 2.2 && t - dt <= 2.2) say('Whoosh! Water puts the fire out. It cools the fire down, and steam goes up', 5);
+      const k = 1 - c01((t - 2.6) / 3.6); f.scale.set(1, Math.max(0.02, k), 1); f.visible = k > 0.02;
+      helpers.flames.forEach((fl, i) => { fl.scale.y = 0.8 + Math.sin(p.t * 17 + i * 2) * 0.2; });
+      helpers.steam.forEach((d, i) => { const u = ((p.t * 0.5 + i / 6) % 1); d.visible = t > 3 && t < 9; d.position.set(to.x + Math.sin(i * 2.1) * 0.5, 0.6 + u * 3.5, to.z + Math.cos(i * 2.1) * 0.5); d.scale.setScalar(0.6 + u); d.material.opacity = 0.6 * (1 - u); });
+      if (t > 6.8 && t - dt <= 6.8) say('The fire is out! Everyone stayed back, safe', 4);
+    }
+    if (t > 9.4) { H.phase = 'leave'; done(H.kind === 'amb' ? 'All better! The ambulance heads back to Jasper Hospital. Tap Radio call for another problem' : 'Fire out! The fire truck heads back to the fire station. Tap Radio call for another problem'); }
+    return;
+  }
+  if (H.phase === 'leave' && drive(-1) < 0.15) { p.help = null; parkHelpers(); }
 }
 // the caller waves the car over, turns to talk with the officer, and cheers when it's fixed
 function waveCaller(c) {
@@ -325,8 +432,10 @@ function runStop(dt) {
 // track's); the traffic drives these roads, so nothing should be standing on them
 let sunk = null;
 function roadDist(x, z) { let best = 1e9; for (let i = 1; i < ROUTE.length; i++) { const [ax, az] = ROUTE[i - 1], [bx, bz] = ROUTE[i], dx = bx - ax, dz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(ax + dx * u - x, az + dz * u - z)); } return best; }
+// the fire station and where the ambulance and fire truck park (and the way out to the road) need room too
+const clearSpot = (x, z) => (Math.abs(x - FIRE.x) < FIRE.w / 2 + 3 && Math.abs(z - FIRE.z) < FIRE.d / 2 + 3) || (x > FIRE.x && x < 16 && Math.abs(z - FIRE.z) < 3.5) || Math.hypot(x - PARK.amb.x, z - PARK.amb.z) < 4;
 function sinkRoadTrees(k) {
-  if (k > 0 && !sunk) sunk = scrollers.filter(q => q.obj.type === 'Group' && roadDist(q.obj.position.x, q.obj.position.z) < 4.6).map(q => ({ o: q.obj, y: q.obj.position.y }));
+  if (k > 0 && !sunk) sunk = scrollers.filter(q => q.obj.type === 'Group' && (roadDist(q.obj.position.x, q.obj.position.z) < 4.6 || clearSpot(q.obj.position.x, q.obj.position.z))).map(q => ({ o: q.obj, y: q.obj.position.y }));
   if (sunk) { for (const q of sunk) { q.o.position.y = q.y - 24 * sm(k); q.o.visible = k < 0.99; q.o.userData.down = k > 0.5; } if (k === 0) { for (const q of sunk) q.o.userData.down = false; sunk = null; } }
 }
 // ---------- driving ----------
@@ -337,6 +446,7 @@ function blocked(x, z) {
   if (g.place === 'hospital' || g.place === 'hotel' || g.place === 'mountain') return 'building';
   if (g.kind === 'trees') return 'trees';
   if (Math.abs(x + 17) < 4.4 && Math.abs(z + 2) < 3.4) return 'building';
+  if (Math.abs(x - FIRE.x) < FIRE.w / 2 + 0.4 && Math.abs(z - FIRE.z) < FIRE.d / 2 + 0.4) return 'building';
   return null;
 }
 const BUMP = { edge: 'That\'s the edge of the valley. Turn around', lake: 'Water! Police cars can\'t swim. Back up and go around', creek: 'The creek is too deep. Find a bridge', building: 'Bump! Back up and go around', trees: 'Trees in the way. Back up and go around', steep: 'Too steep for a car' };
@@ -411,7 +521,8 @@ function policeAct(id) {
 }
 const atHome = () => Math.hypot(p.x, p.z) < 0.1 && Math.abs(wrapA(p.yaw)) < 0.01 && Math.abs(p.v) < 0.01;
 function reset() {
-  Object.assign(p, { x: 0, z: 0, yaw: 0, v: 0, st: 0, y: 0, radar: null, stop: null, call: null, cop: null, home: null, homeT: 0, auto: null });
+  Object.assign(p, { x: 0, z: 0, yaw: 0, v: 0, st: 0, y: 0, radar: null, stop: null, call: null, cop: null, home: null, homeT: 0, auto: null, help: null });
+  parkHelpers();
   closePick();
   Object.assign(C, { go: false, brake: false, held: false, steer: 0, touched: false });
   S.on.plights = S.on.siren = S.on.auto = false;
@@ -422,12 +533,17 @@ function reset() {
 function policeReset() { reset(); }
 
 // ---------- captions ----------
+function helpCaption() {
+  const H = p.help; if (!H) return 'The officer: how can I help?';
+  if (H.phase === 'come') return `Here comes the ${H.h.name}! ${Math.max(1, Math.round(H.P.len - H.s))} steps to go`;
+  return H.kind === 'amb' ? 'The paramedics are helping' : 'The firefighters spray water on the fire';
+}
 function policeCaption() {
   if (p.home) return 'Back to the police station';
   if (p.stop) return p.stop.phase === 'stopping' ? 'The car pulls over. Drive up close behind it, then stop' : 'The officer talks to the driver';
   const c = p.call;
   if (c && c.phase === 'go') { const d = distTo(c); return d < 14 ? 'Almost there. Slow down and stop close by' : `${d} steps to go. Follow the arrow`; }
-  if (c && c.phase === 'help') return c.id === 'ducks' ? 'Waddle, waddle! The cars wait' : c.id === 'kitten' ? 'Here, kitty kitty' : c.id === 'puppy' ? 'Good puppy! Let\'s find your family' : c.id === 'typed' ? 'The officer: how can I help?' : 'Helping with the flat tire';
+  if (c && c.phase === 'help') return c.id === 'ducks' ? 'Waddle, waddle! The cars wait' : c.id === 'kitten' ? 'Here, kitty kitty' : c.id === 'puppy' ? 'Good puppy! Let\'s find your family' : c.id === 'typed' ? helpCaption() : 'Helping with the flat tire';
   if (p.auto && Math.abs(p.v) > 0.3) return p.call && p.call.phase === 'go' ? `Autopilot: driving itself to the call. ${distTo(p.call)} steps to go` : 'Autopilot: patrolling the main road at 35';
   if (S.on.siren) return 'Siren on: the cars nearby pull over to the right and stop';
   if (Math.abs(p.v) < 0.3) return atHome() ? 'Police car mode! Hold Go, and turn the wheel to steer. Tap Radio for a call' : 'Hold Go to drive. Tap Radio for a call';
@@ -446,7 +562,7 @@ function runPolice(dt, sdt, live) {
   const want = on() && !S.parkState ? 1 : 0, playing = on() && live;
   if (S.pending !== null && on() && !p.home && S.policeAway) goHome('pending');
   runHome(dt);
-  if (playing && !p.home) { ui.readKeys(dt); if (p.stop && p.stop.phase === 'talk' || (p.call && p.call.phase === 'help')) { p.v *= 1 - Math.min(1, sdt * 6); C.go = false; } drive(sdt); runStop(sdt); runCall(sdt); }
+  if (playing && !p.home) { ui.readKeys(dt); if (p.stop && p.stop.phase === 'talk' || (p.call && p.call.phase === 'help')) { p.v *= 1 - Math.min(1, sdt * 6); C.go = false; } drive(sdt); runStop(sdt); runCall(sdt); runHelp(sdt); }
   if (!on()) p.v = 0;
   S.policeSpeed = on() ? Math.abs(p.v) : 0;
   S.policeAway = on() && settled() && !S.parkState && (!!p.home || !atHome() || !!p.stop || !!(p.call && p.call.phase === 'help'));
@@ -509,5 +625,5 @@ function policeView() {
   return { on: true, chase: true, yaw: p.yaw, theta: p.yaw + Math.PI - 0.12, phi: 1.2, zoom: 0.18 + 0.12 * c01(p.v / TOP), quick: hands ? 3 : 1.6 };
 }
 window.__police = { p, C, get traffic() { return traffic ? traffic.map(t => ({ mph: Math.round(t.v * MPH), want: t.want, x: t.car.position.x, z: t.car.position.z, pull: t.pull, warned: t.warned })) : []; }, get call() { return p.call ? { id: p.call.id, phase: p.call.phase, kind: p.call.kind, at: p.call.at, dist: distTo(p.call), t: p.call.t } : null; }, get stop() { return p.stop ? { phase: p.stop.phase, t: p.stop.t } : null; },
-  get auto() { return !!p.auto; }, place: (x, z, yaw = 0) => { p.x = x; p.z = z - MZ; p.yaw = yaw; p.v = 0; }, aimAt: n => { const t = traffic[n], c = center(); p.yaw = Math.atan2(t.car.position.x - c.x, t.car.position.z - c.z); }, putCar: (n, d, dir) => { traffic[n].d = d; traffic[n].dir = dir; }, CALLS, PLACES, hear, free: (x, z) => blocked(x, z) };
+  get auto() { return !!p.auto; }, place: (x, z, yaw = 0) => { p.x = x; p.z = z - MZ; p.yaw = yaw; p.v = 0; }, aimAt: n => { const t = traffic[n], c = center(); p.yaw = Math.atan2(t.car.position.x - c.x, t.car.position.z - c.z); }, putCar: (n, d, dir) => { traffic[n].d = d; traffic[n].dir = dir; }, CALLS, PLACES, hear, free: (x, z) => blocked(x, z), get help() { return p.help ? { kind: p.help.kind, phase: p.help.phase, left: Math.round(p.help.P.len - p.help.s) } : null; }, get parked() { return helpers && ['amb', 'truck'].map(k => { const o = helpers[k]; return Math.hypot(o.g.position.x - o.park.x, o.g.position.z - o.park.z) < 0.01; }); } };
 export { placePolice, policeAct, policeCaption, policePose, policeReset, policeView, runPolice };
